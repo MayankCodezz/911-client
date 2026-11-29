@@ -1,0 +1,151 @@
+name: port-5x
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  BUILD_DIR: cmake-build-release
+  UP_URL: https://github.com/LatiteClient/Latite.git
+  UP_BASE: 0c32cbe035b3f4432e51cddadd2ae5a289bc7f89
+  UP_5X: ea437bc361a3cd934ed5dd26c8647f9d8a5959d3
+  UP_FMT_BEFORE: 352a62e5b6d0ad1e033694711ae97150a8de825d
+  UP_FMT_AFTER: 5dfd83be36ea82f3f10aedbc1c5d1e1b65a37a03
+
+jobs:
+  port:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Port to 26.5x
+        run: |
+          set -euo pipefail
+          git config user.name "911 build"
+          git config user.email "911-build@users.noreply.github.com"
+          git fetch --no-tags "$UP_URL" master 26.50
+          git fetch --no-tags "$UP_URL" "$UP_BASE" "$UP_5X" "$UP_FMT_BEFORE" "$UP_FMT_AFTER" || true
+          git cat-file -t $UP_BASE; git cat-file -t $UP_5X
+          pip install clang-format
+          clang-format --version
+          echo "== main vs upstream base"
+          git diff --shortstat $UP_BASE HEAD | tail -1
+          echo "== clang-format fidelity check"
+          git worktree add -q /tmp/fchk $UP_FMT_BEFORE
+          (cd /tmp/fchk && find src -name '*.cpp' -o -name '*.h' | xargs clang-format -i && git add -A && git diff --cached --stat $UP_FMT_AFTER -- src | tail -3)
+          echo "== build theirs"
+          git worktree add -q -b theirs-5x /tmp/tw $UP_BASE
+          cd /tmp/tw
+          git rm -rq .
+          git archive $UP_5X | tar -x -C /tmp/tw
+          git show $UP_BASE:.clang-format > .clang-format
+          grep -n 'supportedMinecraftVersions' -A2 src/client/Latite.h
+          grep -q '1.26.5x' src/client/Latite.h
+          find src -name '*.cpp' -o -name '*.h' | xargs clang-format -i
+          rm -rf .github
+          git checkout $UP_BASE -- .github 2>/dev/null || true
+          git add -A
+          git commit -q -m "theirs 26.5x (formatted)"
+          THEIRS=$(git rev-parse HEAD)
+          cd "$GITHUB_WORKSPACE"
+          git checkout -q -b port-5x
+          set +e
+          git merge-recursive $UP_BASE -- HEAD $THEIRS
+          rc=$?
+          set -e
+          echo "merge rc=$rc"
+          git status --short | grep -v '^M ' | head -40 || true
+          if [ $rc -ne 0 ]; then
+            echo "CONFLICTS:"; git diff --name-only --diff-filter=U
+            exit 1
+          fi
+          grep -n 'supportedMinecraftVersions' -A2 src/client/Latite.h
+          git diff --stat main -- .github | tail -2
+          git commit -q -m "911: port to Bedrock 26.5x (upstream 26.50 branch support)"
+          git push origin port-5x --force
+
+  build:
+    needs: port
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: port-5x
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: seanmiddleditch/gha-setup-ninja@v3
+      - name: Configure
+        run: |
+          $env:CC = "cl.exe"
+          $env:CXX = "cl.exe"
+          cmake -B ${{ env.BUILD_DIR }} -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=cl.exe `
+            -DCMAKE_CXX_COMPILER=cl.exe
+      - name: Build
+        run: cmake --build ${{ env.BUILD_DIR }}
+      - name: Verify dll
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib,os
+          p=os.path.join(os.environ['BUILD_DIR'],'Latite.dll')
+          d=open(p,'rb').read()
+          print('dll size',len(d),'sha256',hashlib.sha256(d).hexdigest())
+          logo=open('assets/logo.png','rb').read()
+          for k,v in {'logo.png':logo,'1.26.5x':b'1.26.5x','1.26.6x':b'1.26.6x','Made By ReXxY':b'Made By ReXxY','911':b'911','Credits':b'Credits','License':b'License','Latite Client':b'Latite Client'}.items():
+              print(k,d.count(v))
+          PY
+      - name: Pack launcher
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.2 -R ${{ github.repository }} -p 911.exe -O launcher-v12.exe --clobber
+          Copy-Item launcher-v12.exe 911.exe
+          $dll = (Resolve-Path "${{ env.BUILD_DIR }}/Latite.dll").Path
+          Add-Type -TypeDefinition @"
+          using System;
+          using System.Runtime.InteropServices;
+          using System.Collections.Generic;
+          public class RU {
+            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern IntPtr BeginUpdateResource(string f, bool del);
+            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool UpdateResource(IntPtr h, IntPtr type, string name, ushort lang, byte[] data, uint cb);
+            [DllImport("kernel32.dll", SetLastError=true)] public static extern bool EndUpdateResource(IntPtr h, bool discard);
+            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibraryEx(string f, IntPtr h, uint fl);
+            [DllImport("kernel32.dll", SetLastError=true)] public static extern bool FreeLibrary(IntPtr h);
+            public delegate bool EnumLangProc(IntPtr m, IntPtr t, IntPtr n, ushort l, IntPtr p);
+            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool EnumResourceLanguagesW(IntPtr m, IntPtr t, string n, EnumLangProc cb, IntPtr p);
+            public static List<ushort> Langs(string f) {
+              var r = new List<ushort>();
+              IntPtr m = LoadLibraryEx(f, IntPtr.Zero, 2);
+              EnumResourceLanguagesW(m, (IntPtr)10, "DLL911", (a,b,c,l,p) => { r.Add(l); return true; }, IntPtr.Zero);
+              FreeLibrary(m);
+              return r;
+            }
+          }
+          "@
+          $langs = [RU]::Langs((Resolve-Path launcher-v12.exe).Path)
+          Write-Host "existing DLL911 languages: $langs"
+          $lang = if ($langs.Count -gt 0) { [uint16]$langs[0] } else { [uint16]1033 }
+          $bytes = [IO.File]::ReadAllBytes($dll)
+          $h = [RU]::BeginUpdateResource((Resolve-Path 911.exe).Path, $false)
+          if ($h -eq [IntPtr]::Zero) { throw "BeginUpdateResource failed" }
+          if (-not [RU]::UpdateResource($h, [IntPtr]10, "DLL911", $lang, $bytes, [uint32]$bytes.Length)) { throw "UpdateResource failed" }
+          if (-not [RU]::EndUpdateResource($h, $false)) { throw "EndUpdateResource failed" }
+          Write-Host "post-pack languages: $([RU]::Langs((Resolve-Path 911.exe).Path))"
+          python -c "import hashlib; e=open('911.exe','rb').read(); d=open(r'$dll','rb').read(); print('exe',len(e),hashlib.sha256(e).hexdigest()); print('new dll embedded count',e.count(d),'dll sha',hashlib.sha256(d).hexdigest())"
+          git archive --format=zip --prefix=911-client-v1.3/ -o 911-v1.3-source.zip HEAD
+          Get-FileHash 911.exe, 911-v1.3-source.zip -Algorithm SHA256 | Format-Table Hash, Path -AutoSize -Wrap
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pack-5x
+          path: |
+            911.exe
+            911-v1.3-source.zip
+            cmake-build-release/Latite.dll
