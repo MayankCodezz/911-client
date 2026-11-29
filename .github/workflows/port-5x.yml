@@ -27,19 +27,17 @@ jobs:
           set -euo pipefail
           git config user.name "911 build"
           git config user.email "911-build@users.noreply.github.com"
-          git fetch --no-tags --unshallow "$UP_URL" master || git fetch --no-tags "$UP_URL" master
-          git fetch --no-tags "$UP_URL" 26.50
+          git fetch --no-tags "$UP_URL" master:upmaster
+          git fetch --no-tags "$UP_URL" 26.50:up26-50
           git cat-file -t $UP_5X
           echo "== finding best upstream base for main"
-          git rev-list --first-parent FETCH_HEAD >/dev/null 2>&1 || true
-          git branch -f upmaster $(git ls-remote "$UP_URL" refs/heads/master | cut -f1) 2>/dev/null || git fetch --no-tags "$UP_URL" master:upmaster
-          git rev-list --first-parent upmaster | head -80 > /tmp/cands.txt
+          git rev-list --first-parent -n 80 upmaster > /tmp/cands.txt
           best=""; bestn=999999999
           for c in $(cat /tmp/cands.txt); do
             n=$(git diff --numstat $c main -- src CMakeLists.txt | awk '{s+=$1+$2} END{print s+0}')
             echo "$c $n"
             if [ "$n" -lt "$bestn" ]; then bestn=$n; best=$c; fi
-          done | sort -k2 -n | head -6
+          done | sort -k2 -n | sed -n 1,6p
           for c in $(cat /tmp/cands.txt); do
             n=$(git diff --numstat $c main -- src CMakeLists.txt | awk '{s+=$1+$2} END{print s+0}')
             if [ "$n" -lt "$bestn" ]; then bestn=$n; best=$c; fi
