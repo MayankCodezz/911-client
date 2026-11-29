@@ -47,6 +47,9 @@ jobs:
           if git merge-base --is-ancestor $UP_FMT_AFTER $BASE; then FORMATTED=1; else FORMATTED=0; fi
           echo "base is after clang-format commit: $FORMATTED"
           if ! git merge-base --is-ancestor $UP_5X $BASE; then echo "5x commit is not ancestor of base"; fi
+          echo "=====DIFF-START"
+          git diff --ignore-space-at-eol $BASE main -- src CMakeLists.txt | cut -c1-220
+          echo "=====DIFF-END"
           git worktree add -q -b theirs-5x /tmp/tw $BASE
           cd /tmp/tw
           git rm -rq .
