@@ -27,34 +27,48 @@ jobs:
           set -euo pipefail
           git config user.name "911 build"
           git config user.email "911-build@users.noreply.github.com"
-          git fetch --no-tags "$UP_URL" master 26.50
-          git fetch --no-tags "$UP_URL" "$UP_BASE" "$UP_5X" "$UP_FMT_BEFORE" "$UP_FMT_AFTER" || true
-          git cat-file -t $UP_BASE; git cat-file -t $UP_5X
-          pip install clang-format
-          clang-format --version
-          echo "== main vs upstream base"
-          git diff --shortstat $UP_BASE HEAD | tail -1
-          echo "== clang-format fidelity check"
-          git worktree add -q /tmp/fchk $UP_FMT_BEFORE
-          (cd /tmp/fchk && find src -name '*.cpp' -o -name '*.h' | xargs clang-format -i && git add -A && git diff --cached --stat $UP_FMT_AFTER -- src | tail -3)
-          echo "== build theirs"
-          git worktree add -q -b theirs-5x /tmp/tw $UP_BASE
+          git fetch --no-tags --unshallow "$UP_URL" master || git fetch --no-tags "$UP_URL" master
+          git fetch --no-tags "$UP_URL" 26.50
+          git cat-file -t $UP_5X
+          echo "== finding best upstream base for main"
+          git rev-list --first-parent FETCH_HEAD >/dev/null 2>&1 || true
+          git branch -f upmaster $(git ls-remote "$UP_URL" refs/heads/master | cut -f1) 2>/dev/null || git fetch --no-tags "$UP_URL" master:upmaster
+          git rev-list --first-parent upmaster | head -80 > /tmp/cands.txt
+          best=""; bestn=999999999
+          for c in $(cat /tmp/cands.txt); do
+            n=$(git diff --numstat $c main -- src CMakeLists.txt | awk '{s+=$1+$2} END{print s+0}')
+            echo "$c $n"
+            if [ "$n" -lt "$bestn" ]; then bestn=$n; best=$c; fi
+          done | sort -k2 -n | head -6
+          for c in $(cat /tmp/cands.txt); do
+            n=$(git diff --numstat $c main -- src CMakeLists.txt | awk '{s+=$1+$2} END{print s+0}')
+            if [ "$n" -lt "$bestn" ]; then bestn=$n; best=$c; fi
+          done
+          echo "BEST BASE: $best ($bestn changed lines)"
+          BASE=$best
+          if git merge-base --is-ancestor $UP_FMT_AFTER $BASE; then FORMATTED=1; else FORMATTED=0; fi
+          echo "base is after clang-format commit: $FORMATTED"
+          if ! git merge-base --is-ancestor $UP_5X $BASE; then echo "5x commit is not ancestor of base"; fi
+          git worktree add -q -b theirs-5x /tmp/tw $BASE
           cd /tmp/tw
           git rm -rq .
           git archive $UP_5X | tar -x -C /tmp/tw
-          git show $UP_BASE:.clang-format > .clang-format
           grep -n 'supportedMinecraftVersions' -A2 src/client/Latite.h
           grep -q '1.26.5x' src/client/Latite.h
-          find src -name '*.cpp' -o -name '*.h' | xargs clang-format -i
+          if [ "$FORMATTED" = "1" ]; then
+            pip install clang-format
+            git show $BASE:.clang-format > .clang-format
+            find src -name '*.cpp' -o -name '*.h' | xargs clang-format -i
+          fi
           rm -rf .github
-          git checkout $UP_BASE -- .github 2>/dev/null || true
+          git checkout $BASE -- .github 2>/dev/null || true
           git add -A
-          git commit -q -m "theirs 26.5x (formatted)"
+          git commit -q -m "theirs 26.5x"
           THEIRS=$(git rev-parse HEAD)
           cd "$GITHUB_WORKSPACE"
           git checkout -q -b port-5x
           set +e
-          git merge-recursive $UP_BASE -- HEAD $THEIRS
+          git merge-recursive $BASE -- HEAD $THEIRS
           rc=$?
           set -e
           echo "merge rc=$rc"
