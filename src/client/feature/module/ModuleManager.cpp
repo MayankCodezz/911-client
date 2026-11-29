@@ -27,6 +27,7 @@
 
 #include "modules/visual/Fullbright.h"
 #include "modules/visual/MotionBlur.h"
+#include "modules/visual/Crosshair.h"
 #include "modules/visual/HurtColor.h"
 #include "modules/visual/Hitboxes.h"
 #include "modules/visual/ChunkBorders.h"
@@ -69,6 +70,7 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<Screenshot>());
     this->items.push_back(std::make_shared<Chat>());
     this->items.push_back(std::make_shared<MotionBlur>());
+    this->items.push_back(std::make_shared<Crosshair>());
     this->items.push_back(std::make_shared<FPSCounter>());
     this->items.push_back(std::make_shared<CPSCounter>());
     this->items.push_back(std::make_shared<PingDisplay>());
