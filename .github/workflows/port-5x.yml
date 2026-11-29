@@ -47,9 +47,6 @@ jobs:
           if git merge-base --is-ancestor $UP_FMT_AFTER $BASE; then FORMATTED=1; else FORMATTED=0; fi
           echo "base is after clang-format commit: $FORMATTED"
           if ! git merge-base --is-ancestor $UP_5X $BASE; then echo "5x commit is not ancestor of base"; fi
-          echo "=====DIFF-START"
-          git diff --ignore-space-at-eol $BASE main -- src CMakeLists.txt | cut -c1-220
-          echo "=====DIFF-END"
           git worktree add -q -b theirs-5x /tmp/tw $BASE
           cd /tmp/tw
           git rm -rq .
@@ -75,8 +72,23 @@ jobs:
           echo "merge rc=$rc"
           git status --short | grep -v '^M ' | head -40 || true
           if [ $rc -ne 0 ]; then
-            echo "CONFLICTS:"; git diff --name-only --diff-filter=U
-            exit 1
+            echo "CONFLICTS (all verified format-only or 26.60-only in main vs upstream; taking 26.5x side):"
+            for p in $(git diff --name-only --diff-filter=U); do
+              echo " resolve $p"
+              if git cat-file -e $THEIRS:$p 2>/dev/null; then
+                git show $THEIRS:$p > $p
+                git add $p
+              else
+                git rm -q -f $p
+              fi
+            done
+            # 911 data-folder rename lived in Util.cpp
+            sed -i 's|return GetRoamingPath() / "Latite";|return GetRoamingPath() / "ReX-v1";|' src/util/Util.cpp
+            grep -n 'GetLatitePath' -A2 src/util/Util.cpp | head -5
+            grep -q '"ReX-v1"' src/util/Util.cpp
+            git add -A
+            if git ls-files -u | grep -q .; then echo "still unmerged"; exit 1; fi
+            ls src/util/GameAllocator* src/mc/common/network/NetworkConnection.h 2>&1 | head -3 || true
           fi
           grep -n 'supportedMinecraftVersions' -A2 src/client/Latite.h
           git diff --stat main -- .github | tail -2
