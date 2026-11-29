@@ -1,0 +1,23 @@
+name: sync-source
+on:
+  push:
+    branches: ["port-26"]
+permissions:
+  contents: write
+jobs:
+  sync:
+    if: contains(github.event.head_commit.message, 'upload')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace tree with the source zip
+        run: |
+          Z=$(ls ./*911-v1.2-source.zip | head -1)
+          mkdir /tmp/src && unzip -q "$Z" -d /tmp/src
+          git ls-files -z | grep -zv '^\.github/' | xargs -0 git rm -q -f
+          rsync -a --exclude '.github' /tmp/src/ ./
+          git add -A -- . ':!.github'
+          git config user.name "qtvc"
+          git config user.email "qtvc@users.noreply.github.com"
+          git commit -m "Source for v1.2 (matches shipped 911.dll)"
+          git push origin HEAD:port-26

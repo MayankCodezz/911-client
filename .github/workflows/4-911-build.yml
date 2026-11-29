@@ -1,0 +1,43 @@
+name: build-911
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+
+env:
+  BUILD_DIR: cmake-build-release
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up MSVC Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Install Ninja
+        uses: seanmiddleditch/gha-setup-ninja@v3
+      - name: Configure (MSVC cl.exe + Ninja, Release)
+        run: |
+          $env:CC = "cl.exe"
+          $env:CXX = "cl.exe"
+          cmake -B ${{ env.BUILD_DIR }} -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=cl.exe `
+            -DCMAKE_CXX_COMPILER=cl.exe
+      - name: Build
+        run: cmake --build ${{ env.BUILD_DIR }}
+      - name: List outputs
+        shell: pwsh
+        run: Get-ChildItem ${{ env.BUILD_DIR }} -Filter *.dll | Format-Table Name, Length
+      - name: Upload dll
+        uses: actions/upload-artifact@v4
+        with:
+          name: dll-911
+          path: ${{ github.workspace }}/${{ env.BUILD_DIR }}/Latite.dll
+          if-no-files-found: error
