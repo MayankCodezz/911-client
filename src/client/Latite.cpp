@@ -50,7 +50,6 @@
 #include "render/asset/Assets.h"
 #include "resource/Resource.h"
 #include "feature/module/modules/game/Freelook.h"
-#include "util/GameAllocator.h"
 
 using namespace std;
 
@@ -180,8 +179,6 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
     }
 
     Logger::Info("Minecraft {}", Latite::get().gameVersion);
-    Logger::Info("Using {} memory allocator", GameAllocator::backendName());
-    if (util::IsRunningUnderWine()) Logger::Info("Running under Wine");
 
     Logger::Info("Loading assets");
     Latite::get().dllInst = dll;
@@ -219,7 +216,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         MVSIG(ClientInstance_releaseCursor),
         MVSIG(MultiPlayerLevel__subTick),
         MVSIG(ChatScreenController_sendChatMessage),
-        MVSIG(Mouse_processInputQueue),
+        MVSIG(GameCore_handleMouseInput),
         MVSIG(MinecraftGame_onDeviceLost),
         MVSIG(RenderController_getOverlayColor),
         MVSIG(ScreenView_setupAndRender),
@@ -236,6 +233,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         MVSIG(Vtable::Level),
         MVSIG(Tessellator_begin),
         MVSIG(Tessellator_vertex),
+        MVSIG(Tessellator_color),
         MVSIG(MeshHelpers_renderMeshImmediately),
         MVSIG(BaseActorRenderContext_BaseActorRenderContext),
         MVSIG(ItemRenderer_renderGuiItemNew),

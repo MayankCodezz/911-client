@@ -1,7 +1,7 @@
 #pragma once
 namespace SDK {
     enum class OptionID {
-        Vsync = 52,
+        Vsync = 56,
     };
 
     class Option {

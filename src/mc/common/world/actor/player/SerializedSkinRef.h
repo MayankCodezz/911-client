@@ -46,14 +46,14 @@ namespace SDK {
             auto wrapper = *reinterpret_cast<uintptr_t const*>(this);
             if (!wrapper) return nullptr;
 
-            return reinterpret_cast<std::string const*>(wrapper + 0x20);
+            return reinterpret_cast<std::string const*>(wrapper + 0x40);
         }
 
         SkinImage const* getSkinImage() const {
             auto wrapper = *reinterpret_cast<uintptr_t const*>(this);
             if (!wrapper) return nullptr;
 
-            return reinterpret_cast<SkinImage const*>(wrapper + 0x80);
+            return reinterpret_cast<SkinImage const*>(wrapper + 0xA0);
         }
 
         bool isValid() const {

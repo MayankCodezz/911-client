@@ -23,30 +23,30 @@ SDK::ClientInstance* SDK::ClientInstance::get() {
 }
 
 SDK::BlockSource* SDK::ClientInstance::getRegion() {
-    return memory::callVirtual<BlockSource*>(this, 0x1D);
+    return memory::callVirtual<BlockSource*>(this, 0x1E);
 }
 
 SDK::LocalPlayer* SDK::ClientInstance::getLocalPlayer() {
-    return memory::callVirtual<LocalPlayer*>(this, 0x1E);
+    return memory::callVirtual<LocalPlayer*>(this, 0x1F);
 }
 
 SDK::GuiData* SDK::ClientInstance::getGuiData() {
-    return hat::member_at<GuiData*>(this, 0x668);
+    return hat::member_at<GuiData*>(this, 0x650);
 }
 
 SDK::Options* SDK::ClientInstance::getOptions() {
-    return hat::member_at<Options*>(this, 0xE00);
+    return hat::member_at<Options*>(this, 0xE10);
 }
 
 SDK::NonOwnerPointer<SDK::SoundPlayerInterface> SDK::ClientInstance::getSoundEngine() {
     NonOwnerPointer<SoundPlayerInterface> soundEngine;
 
-    memory::callVirtual<void, NonOwnerPointer<SoundPlayerInterface>&>(this, 0x13A, soundEngine);
+    memory::callVirtual<void, NonOwnerPointer<SoundPlayerInterface>&>(this, 0x13C, soundEngine);
     return soundEngine;
 }
 
 SDK::ResourcePackManager& SDK::ClientInstance::getResourcePackManager() {
-    return *memory::callVirtual<ResourcePackManager*>(this, 0x5F);
+    return *memory::callVirtual<ResourcePackManager*>(this, 0x60);
 }
 
 void SDK::ClientInstance::grabCursor() {

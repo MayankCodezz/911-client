@@ -3,7 +3,7 @@
 
 namespace SDK {
     class GameRenderer {
-        char pad[0x3C0];
+        char pad[0x388];
 
     public:
         Matrix lastViewMatrix;

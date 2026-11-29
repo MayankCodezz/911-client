@@ -5,10 +5,10 @@
 
 namespace SDK {
     class PlayerListEntry {
-        char pad[0xB0];
+        char pad[0xA8];
 
     public:
         CLASS_FIELD(std::string, name, 0x18);
-        CLASS_FIELD(SerializedSkinRef, skin, 0xA0);
+        CLASS_FIELD(SerializedSkinRef, skin, 0x80);
     };
 }
