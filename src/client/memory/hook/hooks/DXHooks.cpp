@@ -84,10 +84,16 @@ HRESULT __stdcall DXHooks::SwapChain_Present(IDXGISwapChain* chain, UINT SyncInt
     } else if (!Latite::get().isEjectQueued() && !renderer.isResizeInProgress()) {
         auto lock = renderer.lock();
         if (!renderer.isResizeInProgress()) {
-            if (renderer.hasInitialized()) {
-                renderer.render();
-            } else {
-                renderer.init(chain);
+            try {
+                if (renderer.hasInitialized()) {
+                    renderer.render();
+                } else {
+                    renderer.init(chain);
+                }
+            } catch (...) {
+                // A failed frame (device lost, target recreate, resize or fullscreen toggle) must not crash the game.
+                // Rebuild the overlay resources on the next frame instead.
+                renderer.setShouldReinit();
             }
 
             isGameSwapChain = renderer.isGameSwapChain(chain);
