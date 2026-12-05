@@ -10,7 +10,7 @@
 
 namespace {
 	enum Style {
-		CrossGap, CrossSolid, Dot, Circle, CircleDot, TShape, XShape, Square, CrossDot, Diamond, Chevron, Brackets, CrossCircle, StyleCount
+		CrossGap, CrossSolid, Dot, Circle, CircleDot, TShape, XShape, Square, CrossDot, Diamond, Chevron, Brackets, CrossCircle, Triangle, Star, FourDots, StyleCount
 	};
 
 	void drawShape(ID2D1DeviceContext* ctx, ID2D1SolidColorBrush* br, int style, float cx, float cy, float s, float g, float t) {
@@ -66,6 +66,25 @@ namespace {
 			break;
 		}
 		case CrossCircle: cross(g + s * 0.6f, true, true, true, true); ring(g + s * 0.3f); break;
+		case Triangle:
+			line(cx, cy - s, cx + s, cy + s * 0.8f); line(cx + s, cy + s * 0.8f, cx - s, cy + s * 0.8f);
+			line(cx - s, cy + s * 0.8f, cx, cy - s);
+			break;
+		case Star: {
+			cross(g, true, true, true, true);
+			float d = 0.70710678f, a = g * d, b = (g + s * 0.7f) * d;
+			line(cx + a, cy + a, cx + b, cy + b); line(cx - a, cy + a, cx - b, cy + b);
+			line(cx + a, cy - a, cx + b, cy - b); line(cx - a, cy - a, cx - b, cy - b);
+			break;
+		}
+		case FourDots: {
+			float o = g + s * 0.5f;
+			ctx->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx - o, cy), t, t), br);
+			ctx->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + o, cy), t, t), br);
+			ctx->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy - o), t, t), br);
+			ctx->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy + o), t, t), br);
+			break;
+		}
 		}
 	}
 }
@@ -73,11 +92,11 @@ namespace {
 Crosshair::Crosshair()
     : Module("Crosshair", L"Custom Crosshair", L"Draws a custom crosshair at the screen center.", HUD, nokeybind) {
     const wchar_t* names[] = { L"Cross (gap)", L"Cross (solid)", L"Dot", L"Circle", L"Circle + dot", L"T shape", L"X shape",
-        L"Square", L"Cross + dot", L"Diamond", L"Chevron", L"Corner brackets", L"Cross + circle" };
+        L"Square", L"Cross + dot", L"Diamond", L"Chevron", L"Corner brackets", L"Cross + circle", L"Triangle", L"Star", L"Four dots" };
     for (int i = 0; i < StyleCount; i++) styleData.addEntry(EnumEntry { i, std::wstring(names[i]) });
 
     addEnumSetting("style", L"Style", L"Crosshair shape", styleData);
-    addSliderSetting("size", L"Size", L"", size, FloatValue(2.f), FloatValue(40.f), FloatValue(1.f));
+    addSliderSetting("size", L"Size", L"", size, FloatValue(1.f), FloatValue(40.f), FloatValue(0.5f));
     addSliderSetting("thickness", L"Thickness", L"", thickness, FloatValue(1.f), FloatValue(8.f), FloatValue(0.5f));
     addSliderSetting("gap", L"Gap", L"Gap in the middle (styles with a gap)", gap, FloatValue(0.f), FloatValue(20.f),
                      FloatValue(1.f));

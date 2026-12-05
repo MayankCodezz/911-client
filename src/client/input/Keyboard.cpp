@@ -1,5 +1,7 @@
 #include "pch.h"
 #include "Keyboard.h"
+#include "client/input/Typing911.h"
+#include "client/screen/ScreenManager.h"
 #include "client/event/events/CharEvent.h"
 #include "mc/common/client/input/ClientInputHandler.h"
 #include <client/script/PluginManager.h>
@@ -12,6 +14,10 @@ Keyboard::Keyboard() {
 
 // TODO: better method
 void Keyboard::findTextInput() {
+    if (g911FastTyping.load() && !g911Typing.load() && !Latite::getScreenManager().getActiveScreen().has_value()) {
+        memcpy(keyMapOld, keyMapAdjusted, 0x100 * sizeof(int));
+        return;
+    }
     bool backspaceHeld = keyMapAdjusted['\b'];
     static std::chrono::high_resolution_clock::time_point backspaceStart = std::chrono::high_resolution_clock::now();
     if (!backspaceHeld) {

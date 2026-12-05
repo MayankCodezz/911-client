@@ -15,7 +15,7 @@ private:
     bool onHudThisFrame = false;
 
     EnumData styleData;
-    ValueType size = FloatValue(7.f);
+    ValueType size = FloatValue(6.f);
     ValueType thickness = FloatValue(2.f);
     ValueType gap = FloatValue(3.f);
     ValueType color = ColorValue(1.f, 1.f, 1.f, 1.f);
