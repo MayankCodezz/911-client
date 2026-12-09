@@ -327,8 +327,9 @@ namespace {
 
     std::string packManifestJson() {
         std::string out = "{\n  \"format_version\": 2,\n  \"header\": {\n";
-        out += "    \"name\": \"G0th1c Clean\",\n";
-        out += "    \"description\": \"Clears fog and particles for the G0th1c client. Remove it to get them back.\",\n";
+        out += "    \"name\": \"G0th1c No Render\",\n";
+        out += "    \"description\": \"Part of the G0th1c client, its No Render module. It clears fog and hides "
+               "particles and changes nothing else. The client manages it, you never need to touch it.\",\n";
         out += std::string("    \"uuid\": \"") + packHeaderUuid + "\",\n";
         out += "    \"version\": [1, 0, 0],\n";
         out += "    \"min_engine_version\": [1, 20, 0]\n  },\n";
