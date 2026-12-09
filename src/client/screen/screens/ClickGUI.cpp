@@ -238,7 +238,16 @@ void ClickGUI::onRender(Event&) {
     // Menu Rect
     dc.fillRoundedRectangle(rect, rcColor, 19.f * adaptedScale);
     if (auto* menuBgBmp = Latite::getAssets().menuBg.getBitmap()) {
-        dc.ctx->DrawBitmap(menuBgBmp, rect, 1.f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        auto bgSize = menuBgBmp->GetSize();
+        if (bgSize.width > 0.f && bgSize.height > 0.f) {
+            float bgScale = rect.getWidth() / bgSize.width;
+            float bgW = bgSize.width * bgScale;
+            float bgH = bgSize.height * bgScale;
+            auto bgCenter = rect.center();
+            RectF bgRect { bgCenter.x - bgW / 2.f, bgCenter.y - bgH / 2.f, bgCenter.x + bgW / 2.f,
+                           bgCenter.y + bgH / 2.f };
+            dc.ctx->DrawBitmap(menuBgBmp, bgRect.get(), 1.f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        }
     }
     dc.drawRoundedRectangle(rect, outline, 19.f * adaptedScale, 4.f * adaptedScale, DrawUtil::OutlinePosition::Outside);
 
@@ -269,7 +278,7 @@ void ClickGUI::onRender(Event&) {
         // Latite Text
         float realLogoHeight = rect.getHeight() * 0.077921f;
         float titleSize = 25.f * adaptedScale;
-        std::wstring titleText = L"\x202A" L"911" L"\x202C";
+        std::wstring titleText = L"G0th1c";
         float titleGap = 9.f * adaptedScale;
         float titleWidth = 500.f * adaptedScale;
         RectF titleRect = rtl ? RectF { logoRect.left - titleGap - titleWidth, logoRect.top, logoRect.left - titleGap,

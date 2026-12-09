@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "HeldItemInfo.h"
 #include "client/event/events/TickEvent.h"
-#include "mc/common/world/actor/player/LocalPlayer.h"
+#include "mc/common/client/player/LocalPlayer.h"
 #include "mc/common/world/actor/player/PlayerInventory.h"
 #include "mc/common/world/ItemStack.h"
 

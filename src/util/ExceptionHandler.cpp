@@ -120,7 +120,7 @@ namespace {
         return oss.str();
     }
 
-    constexpr std::string_view crashReportTitle = "Latite Client Crash Report";
+    constexpr std::string_view crashReportTitle = "G0th1c Crash Report";
     constexpr size_t crashReportWidth = 75;
 
     std::string MakeCenteredDivider(std::string_view title, char fill, size_t width) {
