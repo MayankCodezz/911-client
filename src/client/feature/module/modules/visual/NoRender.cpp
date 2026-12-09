@@ -139,9 +139,14 @@ void NoRender::onTick(Event& evG) {
         dumped = true;
     }
     applyAll();
+    if (++statusTicks >= 120) {
+        statusTicks = 0;
+        logStatus();
+    }
 }
 
 void NoRender::onFogColor(Event& evG) {
+    fogFired = true;
     if (!std::get<BoolValue>(fog)) return;
     auto& ev = reinterpret_cast<FogColorEvent&>(evG);
     // Alpha 0 makes the fog blend a no-op: no fog colour and no distance haze.
@@ -194,6 +199,34 @@ void NoRender::dumpOptions() {
     DWORD len = GetEnvironmentVariableW(L"APPDATA", dir, MAX_PATH);
     if (len == 0 || len >= MAX_PATH) return;
     std::wstring full = std::wstring(dir) + L"\\911-devoptions.txt";
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, full.c_str(), L"w") == 0 && f) {
+        fwrite(out.data(), 1, out.size(), f);
+        fclose(f);
+    }
+}
+
+void NoRender::logStatus() {
+    auto base = optionsBase();
+    std::string out = "G0th1c No Render status\n";
+    out += base ? "options instance: found\n"
+                : "options instance: NOT FOUND - the Options::getGamma hook never fired on this build\n";
+
+    OptionSlot* slots[] = { &particleSlot, &skySlot, &weatherSlot, &entitySlot,
+                            &blockEntitySlot, &itemInHandSlot, &hudSlot, &chunkMapSlot };
+    for (auto* slot : slots) {
+        if (!slot->address) slot->address = findOption(slot->name);
+        bool value = false;
+        bool ok = slot->address != 0 && readBool(slot->address + optionValueOffset, value);
+        out += std::string(slot->name) + ": ";
+        out += ok ? (value ? "value 1\n" : "value 0\n") : "NOT FOUND\n";
+    }
+    out += fogFired ? "fog colour hook: fired\n" : "fog colour hook: not fired\n";
+
+    wchar_t dir[MAX_PATH] {};
+    DWORD len = GetEnvironmentVariableW(L"APPDATA", dir, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) return;
+    std::wstring full = std::wstring(dir) + L"\\Latite\\Logs\\norender.log";
     FILE* f = nullptr;
     if (_wfopen_s(&f, full.c_str(), L"w") == 0 && f) {
         fwrite(out.data(), 1, out.size(), f);

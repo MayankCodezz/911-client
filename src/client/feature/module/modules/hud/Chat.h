@@ -15,6 +15,7 @@ private:
     void onText(Event&);
     void onLatiteMessage(Event&);
     void onRenderLayer(Event&);
+    void logChatControls(SDK::UIControl* root);
 
     void addMessage(std::string const& message);
 
@@ -39,8 +40,9 @@ private:
 	ValueType chatLines = FloatValue(15.f);
 	ValueType textSizeSetting = FloatValue(30.f);
 	ValueType showBackground = BoolValue(true);
-	ValueType hideVanillaPanel = BoolValue(false);
+	ValueType hideVanillaPanel = BoolValue(true);
 	bool vanillaMoved = false;
+	bool loggedTree = false;
     ValueType backgroundColor = ColorValue(0.f, 0.f, 0.f, 0.5f);
     ValueType textColor = ColorValue(1.f, 1.f, 1.f, 1.f);
     ValueType antiSpam = BoolValue(true);

@@ -17,6 +17,7 @@ private:
     void applyAll();
     void restoreAll();
     void dumpOptions();
+    void logStatus();
 
     ValueType fog = BoolValue(false);
     ValueType particles = BoolValue(false);
@@ -28,4 +29,6 @@ private:
     ValueType hud = BoolValue(false);
     ValueType chunkMap = BoolValue(false);
     bool dumped = false;
+    bool fogFired = false;
+    int statusTicks = 0;
 };

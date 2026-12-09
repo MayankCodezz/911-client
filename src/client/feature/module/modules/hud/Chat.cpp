@@ -151,20 +151,60 @@ void Chat::onRenderLayer(Event& evG) {
     if (!root || root->name != "hud_screen") return;
 
     bool want = isEnabled() && std::get<BoolValue>(hideVanillaPanel) && !messages.empty();
-    auto* panel = root->findFirstDescendantWithName("chat_panel");
-    if (!panel) return;
-    if (want && !vanillaMoved) {
-        if (panel->position.x < 20000) panel->position.x += 20000;
-        vanillaMoved = true;
-    } else if (!want && vanillaMoved) {
-        if (panel->position.x > 20000) panel->position.x -= 20000;
-        vanillaMoved = false;
-    } else if (want && panel->position.x < 20000) {
-        panel->position.x += 20000;
+
+    std::vector<SDK::UIControl*> targets;
+    if (auto* panel = root->findFirstDescendantWithName("chat_panel")) {
+        targets.push_back(panel);
+    } else {
+        root->getDescendants([&](std::shared_ptr<SDK::UIControl> control) {
+            if (!control) return;
+            std::string lower = control->name;
+            for (auto& c : lower) c = static_cast<char>(::tolower(static_cast<unsigned char>(c)));
+            if (lower.find("chat") == std::string::npos) return;
+            if (lower.find("button") != std::string::npos) return;
+            if (lower.find("screen") != std::string::npos) return;
+            targets.push_back(control.get());
+        });
+        if (!loggedTree) {
+            loggedTree = true;
+            logChatControls(root);
+        }
     }
-    panel->getDescendants([](std::shared_ptr<SDK::UIControl> control) {
-        control->updatePos();
+    if (targets.empty()) return;
+
+    for (auto* t : targets) {
+        if (!t) continue;
+        if (want && t->position.x < 20000.f) t->position.x += 20000.f;
+        if (!want && t->position.x > 20000.f) t->position.x -= 20000.f;
+        t->getDescendants([](std::shared_ptr<SDK::UIControl> control) {
+            if (control) control->updatePos();
+        });
+        t->updatePos();
+    }
+    vanillaMoved = want;
+}
+
+void Chat::logChatControls(SDK::UIControl* root) {
+    std::string out = "G0th1c chat controls under hud_screen
+";
+    root->getDescendants([&](std::shared_ptr<SDK::UIControl> control) {
+        if (!control) return;
+        std::string lower = control->name;
+        for (auto& c : lower) c = static_cast<char>(::tolower(static_cast<unsigned char>(c)));
+        if (lower.find("chat") == std::string::npos) return;
+        out += control->name + " at " + std::to_string(static_cast<int>(control->position.x)) + "," +
+               std::to_string(static_cast<int>(control->position.y)) + "
+";
     });
+    wchar_t dir[MAX_PATH] {};
+    DWORD len = GetEnvironmentVariableW(L"APPDATA", dir, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) return;
+    std::wstring full = std::wstring(dir) + L"\Latite\Logs\chat-hide.log";
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, full.c_str(), L"w") == 0 && f) {
+        fwrite(out.data(), 1, out.size(), f);
+        fclose(f);
+    }
 }
 
 void Chat::addMessage(std::string const& message) {
