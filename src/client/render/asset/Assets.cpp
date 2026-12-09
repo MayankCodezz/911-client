@@ -16,6 +16,7 @@ Assets::Assets()
     , checkmarkIcon(GET_RESOURCE(checkmark_png))
     , logoWhite(GET_RESOURCE(latitewhite_png))
     , document(GET_RESOURCE(document_png))
+    , menuBg(GET_RESOURCE(menu_bg_png))
 
 {
     allAssets.push_back(&this->latiteLogo);
@@ -28,6 +29,7 @@ Assets::Assets()
     allAssets.push_back(&this->checkmarkIcon);
     allAssets.push_back(&this->logoWhite);
     allAssets.push_back(&this->document);
+    allAssets.push_back(&this->menuBg);
 }
 
 Assets::~Assets() {

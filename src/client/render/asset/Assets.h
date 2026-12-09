@@ -19,6 +19,7 @@ public:
     Asset checkmarkIcon;
     Asset logoWhite;
     Asset document;
+    Asset menuBg;
 
     void loadAll();
     void unloadAll();

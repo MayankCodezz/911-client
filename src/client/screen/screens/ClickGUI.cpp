@@ -237,6 +237,9 @@ void ClickGUI::onRender(Event&) {
 
     // Menu Rect
     dc.fillRoundedRectangle(rect, rcColor, 19.f * adaptedScale);
+    if (auto* menuBgBmp = Latite::getAssets().menuBg.getBitmap()) {
+        dc.ctx->DrawBitmap(menuBgBmp, rect, 1.f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    }
     dc.drawRoundedRectangle(rect, outline, 19.f * adaptedScale, 4.f * adaptedScale, DrawUtil::OutlinePosition::Outside);
 
     float offX = 0.01689f * rect.getWidth();
