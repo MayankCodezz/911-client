@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Chat.h"
+#include <filesystem>
 #include <mc/common/client/gui/ScreenView.h>
 #include <mc/common/client/gui/controls/VisualTree.h>
 #include <mc/common/client/gui/controls/UIControl.h>
@@ -153,8 +154,10 @@ void Chat::onRenderLayer(Event& evG) {
     bool want = isEnabled() && std::get<BoolValue>(hideVanillaPanel) && !messages.empty();
 
     std::vector<SDK::UIControl*> targets;
+    bool panelFound = false;
     if (auto* panel = root->findFirstDescendantWithName("chat_panel")) {
         targets.push_back(panel);
+        panelFound = true;
     } else {
         root->getDescendants([&](std::shared_ptr<SDK::UIControl> control) {
             if (!control) return;
@@ -170,6 +173,26 @@ void Chat::onRenderLayer(Event& evG) {
             logChatControls(root);
         }
     }
+    if (!hideLogged) {
+        hideLogged = true;
+        std::string line = std::string("G0th1c chat hide: chat_panel ") +
+                           (panelFound ? "found" : "missing") + ", want " + (want ? "on" : "off") +
+                           ", targets " + std::to_string(static_cast<int>(targets.size())) +
+                           ", messages " + std::to_string(static_cast<int>(messages.size())) + "\n";
+        wchar_t dir[MAX_PATH] {};
+        DWORD len = GetEnvironmentVariableW(L"APPDATA", dir, MAX_PATH);
+        if (len != 0 && len < MAX_PATH) {
+            std::error_code ec;
+            std::wstring logs = std::wstring(dir) + L"\\Latite\\Logs";
+            std::filesystem::create_directories(logs, ec);
+            std::wstring full = logs + L"\\chat-hide.log";
+            FILE* f = nullptr;
+            if (_wfopen_s(&f, full.c_str(), L"a") == 0 && f) {
+                fwrite(line.data(), 1, line.size(), f);
+                fclose(f);
+            }
+        }
+    }
     if (targets.empty()) return;
 
     for (auto* t : targets) {
@@ -182,6 +205,13 @@ void Chat::onRenderLayer(Event& evG) {
         t->updatePos();
     }
     vanillaMoved = want;
+}
+
+void Chat::afterLoadConfig() {
+    // Builds before v1.21 stored this as false. A stored value beats the new default,
+    // which left the vanilla chat panel drawing on top of ours, so every config is
+    // forced on here, old or new.
+    hideVanillaPanel = BoolValue(true);
 }
 
 void Chat::logChatControls(SDK::UIControl* root) {

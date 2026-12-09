@@ -258,7 +258,7 @@ namespace {
     bool packAvailable = false;
     bool lastNoFog = false;
     bool lastNoParticles = false;
-    std::wstring packDir;
+    std::vector<std::wstring> packDirs;
     std::wstring globalPacksPath;
 
     void packLogLine(const std::string& line) {
@@ -522,26 +522,40 @@ namespace {
         }
     }
 
-    void initContentPack() {
-        packInitDone = true;
-        std::wstring comMojang = findComMojang();
-        if (comMojang.empty()) {
-            packLogLine("no com.mojang folder found, nothing installed");
-            return;
-        }
-        std::wstring resourcePacks = comMojang + L"\\resource_packs";
+    void flushLog(const char* header) {
+        wchar_t dir[MAX_PATH] {};
+        DWORD len = GetEnvironmentVariableW(L"APPDATA", dir, MAX_PATH);
+        if (len == 0 || len >= MAX_PATH) return;
+        std::wstring logs = std::wstring(dir) + L"\\Latite\\Logs";
         std::error_code ec;
-        std::filesystem::create_directories(resourcePacks, ec);
-        packDir = resourcePacks + L"\\" + packFolderName;
-        std::filesystem::create_directories(packDir + L"\\fogs", ec);
-        std::filesystem::create_directories(packDir + L"\\textures\\particle", ec);
+        std::filesystem::create_directories(logs, ec);
+        std::string report = std::string("G0th1c content pack\n") + header + "\n" + packLog;
+        writeToAppData(L"Latite\\Logs\\nofog.log", report);
+    }
 
-        if (!writeWholeFile(packDir + L"\\manifest.json", packManifestJson())) {
-            packLogLine("could not write manifest.json");
+    void verifyRegistration(const std::wstring& path, const std::wstring& comMojang) {
+        std::wstring file = path.empty() ? (comMojang + L"\\minecraftpe\\global_resource_packs.json") : path;
+        std::string text;
+        if (!readWholeFile(file, text)) {
+            packLogLine("verify: could not read back " + toUtf8(file));
             return;
         }
-        packLogLine("pack folder: " + toUtf8(packDir));
+        packLogLine(std::string("verify: ") +
+                    (text.find(packHeaderUuid) != std::string::npos ? "pack is listed in " : "PACK IS MISSING FROM ") +
+                    toUtf8(file));
+    }
 
+    bool installInto(const std::wstring& comMojang) {
+        std::error_code ec;
+        std::wstring resourcePacks = comMojang + L"\\resource_packs";
+        std::filesystem::create_directories(resourcePacks, ec);
+        std::wstring dir = resourcePacks + L"\\" + packFolderName;
+        std::filesystem::create_directories(dir + L"\\fogs", ec);
+        std::filesystem::create_directories(dir + L"\\textures\\particle", ec);
+        if (!writeWholeFile(dir + L"\\manifest.json", packManifestJson())) {
+            packLogLine("could not write manifest.json in " + toUtf8(comMojang));
+            return false;
+        }
         std::string vanilla;
         std::wstring vanillaPath = findVanillaBiomesClient(comMojang);
         if (!vanillaPath.empty() && readWholeFile(vanillaPath, vanilla)) {
@@ -553,50 +567,85 @@ namespace {
         int rewritten = 0;
         std::string biomes = biomesClientJson(vanilla, rewritten);
         packLogLine("fog identifiers pointed at " + std::string(packFogId) + ": " + std::to_string(rewritten));
-        if (!writeWholeFile(packDir + L"\\biomes_client.json", biomes)) {
-            packLogLine("could not write biomes_client.json");
+        if (!writeWholeFile(dir + L"\\biomes_client.json", biomes)) {
+            packLogLine("could not write biomes_client.json in " + toUtf8(comMojang));
+            return false;
+        }
+        if (!writeWholeFile(dir + L"\\fogs\\nofog.json", fogDefinitionJson(true))) {
+            packLogLine("could not write the fog definition in " + toUtf8(comMojang));
+        }
+        std::string png = base64Decode(transparentPngB64);
+        if (png.empty() || !writeWholeFile(dir + L"\\textures\\particle\\particles.png", png)) {
+            packLogLine("could not write the transparent particle atlas in " + toUtf8(comMojang));
+        } else {
+            packLogLine("transparent particle atlas written (" + std::to_string(png.size()) + " bytes)");
+        }
+        std::wstring packsFile = findGlobalPacksFile(comMojang);
+        registerPack(packsFile, comMojang);
+        verifyRegistration(packsFile, comMojang);
+        packDirs.push_back(dir);
+        return true;
+    }
+
+    void initContentPack() {
+        packInitDone = true;
+        auto candidates = comMojangCandidates();
+        int installed = 0;
+        for (const auto& candidate : candidates) {
+            bool ok = dirExists(candidate);
+            packLogLine(std::string("com.mojang candidate: ") + toUtf8(candidate) + (ok ? " [exists]" : " [missing]"));
+            if (!ok) continue;
+            if (installInto(candidate)) installed++;
+        }
+        if (installed == 0) {
+            packLogLine("no com.mojang folder found, nothing installed");
             return;
         }
-
-        globalPacksPath = findGlobalPacksFile(comMojang);
-        registerPack(globalPacksPath, comMojang);
-
-        std::string particles = base64Decode(transparentPngB64);
-        if (!particles.empty() && writeWholeFile(packDir + L"\\textures\\particle\\particles.png", particles)) {
-            packLogLine("transparent particle atlas written (" + std::to_string(particles.size()) + " bytes)");
-        } else {
-            packLogLine("could not write the transparent particle atlas");
-        }
+        packLogLine("installed into " + std::to_string(installed) + " com.mojang folder(s)");
+        // The installer above wrote the cleared fog and the transparent atlas, so the first
+        // mode change has to compare against that, not against vanilla.
+        lastNoFog = true;
+        lastNoParticles = true;
         packAvailable = true;
     }
 
     void applyContentPack(bool noFog, bool noParticles) {
+        packLog.clear();
         if (!packInitDone) initContentPack();
-        if (!packAvailable) return;
-        if (noFog == lastNoFog && noParticles == lastNoParticles) return;
+        if (!packAvailable) {
+            flushLog("no pack installed");
+            return;
+        }
+        if (noFog == lastNoFog && noParticles == lastNoParticles) {
+            packLogLine(std::string("mode: fog ") + (noFog ? "cleared" : "vanilla") + ", particles " +
+                        (noParticles ? "hidden" : "visible") + " - unchanged");
+            flushLog("pack in place");
+            return;
+        }
         lastNoFog = noFog;
         lastNoParticles = noParticles;
 
         std::error_code ec;
-        if (!writeWholeFile(packDir + L"\\fogs\\nofog.json", fogDefinitionJson(noFog))) {
-            packLogLine("could not write the fog definition");
-        }
-        std::wstring atlas = packDir + L"\\textures\\particle\\particles.png";
-        if (noParticles) {
-            std::string png = base64Decode(transparentPngB64);
-            if (!png.empty()) writeWholeFile(atlas, png);
-        } else {
-            std::filesystem::remove(atlas, ec);
+        for (const auto& dir : packDirs) {
+            if (!writeWholeFile(dir + L"\\fogs\\nofog.json", fogDefinitionJson(noFog))) {
+                packLogLine("could not write the fog definition in " + toUtf8(dir));
+            }
+            std::wstring atlas = dir + L"\\textures\\particle\\particles.png";
+            if (noParticles) {
+                std::string png = base64Decode(transparentPngB64);
+                if (!png.empty()) writeWholeFile(atlas, png);
+            } else {
+                std::filesystem::remove(atlas, ec);
+            }
         }
         packLogLine(std::string("mode: fog ") + (noFog ? "cleared" : "vanilla") + ", particles " +
                     (noParticles ? "hidden" : "visible") + " - takes effect after Minecraft restarts");
-
-        std::string report = "G0th1c content pack\n";
-        report += packLog;
-        writeToAppData(L"Latite\\Logs\\nofog.log", report);
+        flushLog("pack updated");
     }
 
 }
+
+static NoRender* g_instance = nullptr;
 
 NoRender::NoRender()
     : Module("NoRender",
@@ -615,6 +664,7 @@ NoRender::NoRender()
     addSetting("hud", L"HUD", L"Hides the vanilla HUD (hotbar, hearts, hunger)", hud);
     addSetting("chunkMap", L"Chunk Map", L"Shows the game's chunk map overlay", chunkMap);
 
+    g_instance = this;
     listen<TickEvent>(static_cast<EventListenerFunc>(&NoRender::onTick));
     listen<FogColorEvent>(static_cast<EventListenerFunc>(&NoRender::onFogColor));
 }
@@ -715,4 +765,13 @@ void NoRender::logStatus() {
     out += fogFired ? "fog colour hook: fired\n" : "fog colour hook: not fired\n";
 
     writeToAppData(L"Latite\\Logs\\norender.log", out);
+}
+
+void NoRender::installPackAtStartup() {
+    // Runs once per launch from the client startup thread, before any module runs.
+    applyContentPack(true, true);
+}
+
+void g0th1cInstallPackAtStartup() {
+    if (g_instance) g_instance->installPackAtStartup();
 }

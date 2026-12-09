@@ -11,6 +11,8 @@ public:
     void render(DrawUtil& ctx, bool isDefault, bool inEditor) override;
     virtual bool forceMinecraftRenderer() override { return true; }
 
+    void afterLoadConfig() override;
+
 private:
     void onText(Event&);
     void onLatiteMessage(Event&);
@@ -43,6 +45,7 @@ private:
 	ValueType hideVanillaPanel = BoolValue(true);
 	bool vanillaMoved = false;
 	bool loggedTree = false;
+	bool hideLogged = false;
     ValueType backgroundColor = ColorValue(0.f, 0.f, 0.f, 0.5f);
     ValueType textColor = ColorValue(1.f, 1.f, 1.f, 1.f);
     ValueType antiSpam = BoolValue(true);

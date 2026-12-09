@@ -9,6 +9,7 @@ public:
     ~NoRender() override = default;
 
     void onEnable() override;
+    void installPackAtStartup();
     void onDisable() override;
 
 private:
@@ -32,3 +33,6 @@ private:
     bool fogFired = false;
     int statusTicks = 0;
 };
+
+// Installs the fog and particle resource pack once per launch, before any module runs.
+void g0th1cInstallPackAtStartup();
