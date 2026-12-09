@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include <filesystem>
 #include <utility>
 
 // G0th1c option table
@@ -234,6 +235,366 @@ namespace {
         if (!probe.base) return "none";
         return probe.fromClientInstance ? "ClientInstance::getOptions (0xE10)" : "Options::getGamma hook";
     }
+
+    // ------------------------------------------------------------------
+    // Data-driven no fog / no particles.
+    //
+    // Bedrock fog is data, not code: every biome points at a fog definition
+    // through biomes_client.json, and the definitions live in a pack's fogs/
+    // folder. So a small resource pack the client installs and turns on in
+    // global_resource_packs.json clears fog without a single signature.
+    // Particles use the vanilla particle atlas textures/particle/particles.png,
+    // so a transparent copy of that file makes every particle invisible.
+    // ------------------------------------------------------------------
+    const char* packHeaderUuid = "3f6b1a52-7d1e-4a8c-9b21-5c0d7e9a1b30";
+    const char* packModuleUuid = "3f6b1a52-7d1e-4a8c-9b21-5c0d7e9a1b31";
+    const char* packFogId = "g0th1c:nofog";
+    const wchar_t* packFolderName = L"G0th1cClean";
+    const char* transparentPngB64 =
+        "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAEklEQVR42mNgGAWjYBSMAggAAAQQAAGvRYgsAAAAAElFTkSuQmCC";
+
+    std::string packLog;
+    bool packInitDone = false;
+    bool packAvailable = false;
+    bool lastNoFog = false;
+    bool lastNoParticles = false;
+    std::wstring packDir;
+    std::wstring globalPacksPath;
+
+    void packLogLine(const std::string& line) {
+        packLog += line;
+        packLog += "\n";
+    }
+
+    std::string toUtf8(const std::wstring& w) {
+        if (w.empty()) return {};
+        int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+        if (n <= 0) return {};
+        std::string out(static_cast<size_t>(n), '\0');
+        WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()), out.data(), n, nullptr, nullptr);
+        return out;
+    }
+
+    std::wstring exeDirectory() {
+        wchar_t buf[MAX_PATH] {};
+        DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+        if (n == 0 || n >= MAX_PATH) return {};
+        std::wstring path(buf, n);
+        auto pos = path.find_last_of(L"\\/");
+        return pos == std::wstring::npos ? std::wstring() : path.substr(0, pos);
+    }
+
+    bool dirExists(const std::wstring& path) {
+        std::error_code ec;
+        return std::filesystem::is_directory(path, ec);
+    }
+
+    bool readWholeFile(const std::wstring& path, std::string& out) {
+        FILE* f = nullptr;
+        if (_wfopen_s(&f, path.c_str(), L"rb") != 0 || !f) return false;
+        char buf[8192];
+        size_t n = 0;
+        while ((n = fread(buf, 1, sizeof(buf), f)) > 0) out.append(buf, n);
+        fclose(f);
+        return true;
+    }
+
+    bool writeWholeFile(const std::wstring& path, const std::string& text) {
+        FILE* f = nullptr;
+        if (_wfopen_s(&f, path.c_str(), L"wb") != 0 || !f) return false;
+        fwrite(text.data(), 1, text.size(), f);
+        fclose(f);
+        return true;
+    }
+
+    std::string base64Decode(const std::string& in) {
+        static const std::string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        std::string out;
+        int val = 0;
+        int bits = -8;
+        for (unsigned char c : in) {
+            auto pos = alphabet.find(static_cast<char>(c));
+            if (pos == std::string::npos) continue;
+            val = (val << 6) + static_cast<int>(pos);
+            bits += 6;
+            if (bits >= 0) {
+                out.push_back(static_cast<char>((val >> bits) & 0xFF));
+                bits -= 8;
+            }
+        }
+        return out;
+    }
+
+    std::string packManifestJson() {
+        std::string out = "{\n  \"format_version\": 2,\n  \"header\": {\n";
+        out += "    \"name\": \"G0th1c Clean\",\n";
+        out += "    \"description\": \"Clears fog and particles for the G0th1c client. Remove it to get them back.\",\n";
+        out += std::string("    \"uuid\": \"") + packHeaderUuid + "\",\n";
+        out += "    \"version\": [1, 0, 0],\n";
+        out += "    \"min_engine_version\": [1, 20, 0]\n  },\n";
+        out += "  \"modules\": [\n    {\n      \"type\": \"resources\",\n";
+        out += std::string("      \"uuid\": \"") + packModuleUuid + "\",\n";
+        out += "      \"version\": [1, 0, 0]\n    }\n  ]\n}\n";
+        return out;
+    }
+
+    std::string fogDefinitionJson(bool noFog) {
+        auto block = [noFog](const char* kind, const char* start, const char* end, const char* color, const char* type) {
+            std::string s = std::string("      \"") + kind + "\": {";
+            if (noFog) {
+                s += "\"fog_start\": 4096.0, \"fog_end\": 8192.0, \"fog_color\": \"#000000\", \"render_distance_type\": \"fixed\"";
+            } else {
+                s += std::string("\"fog_start\": ") + start + ", \"fog_end\": " + end + ", \"fog_color\": \"" + color +
+                     "\", \"render_distance_type\": \"" + type + "\"";
+            }
+            s += "}";
+            return s;
+        };
+        std::string out = "{\n  \"format_version\": \"1.16.100\",\n  \"minecraft:fog_settings\": {\n";
+        out += std::string("    \"description\": {\n      \"identifier\": \"") + packFogId + "\"\n    },\n";
+        out += "    \"distance\": {\n";
+        out += block("air", "0.92", "1.0", "#ABD2FF", "render") + ",\n";
+        out += block("weather", "0.23", "0.7", "#666666", "render") + ",\n";
+        out += block("water", "0", "60.0", "#44AFF5", "fixed") + ",\n";
+        out += block("lava", "0", "0.64", "#991A00", "fixed") + ",\n";
+        out += block("lava_resistance", "2.0", "4.0", "#991A00", "fixed") + "\n";
+        out += "    }\n  }\n}\n";
+        return out;
+    }
+
+    std::string biomesClientJson(const std::string& vanilla, int& rewritten) {
+        rewritten = 0;
+        if (vanilla.empty()) {
+            return std::string("{\n  \"biomes\": {\n    \"default\": {\n      \"fog_identifier\": \"") + packFogId +
+                   "\"\n    }\n  }\n}\n";
+        }
+        std::string out = vanilla;
+        const std::string key = "\"fog_identifier\"";
+        size_t pos = 0;
+        while ((pos = out.find(key, pos)) != std::string::npos) {
+            size_t colon = out.find(':', pos + key.size());
+            if (colon == std::string::npos) break;
+            size_t q1 = out.find('"', colon);
+            if (q1 == std::string::npos) break;
+            size_t q2 = out.find('"', q1 + 1);
+            if (q2 == std::string::npos) break;
+            out.replace(q1 + 1, q2 - q1 - 1, packFogId);
+            rewritten++;
+            pos = q1 + 1 + 10;
+        }
+        return out;
+    }
+
+    std::vector<std::wstring> comMojangCandidates() {
+        std::vector<std::wstring> out;
+        std::wstring dir = exeDirectory();
+        std::wstring family;
+        if (!dir.empty()) {
+            auto pos = dir.find_last_of(L"\\/");
+            std::wstring leaf = pos == std::wstring::npos ? dir : dir.substr(pos + 1);
+            std::vector<std::wstring> parts;
+            size_t start = 0;
+            while (start <= leaf.size()) {
+                auto next = leaf.find(L'_', start);
+                if (next == std::wstring::npos) {
+                    parts.push_back(leaf.substr(start));
+                    break;
+                }
+                parts.push_back(leaf.substr(start, next - start));
+                start = next + 1;
+            }
+            if (parts.size() >= 3 && !parts.front().empty() && !parts.back().empty()) {
+                family = parts.front() + L"_" + parts.back();
+            }
+        }
+        wchar_t local[MAX_PATH] {};
+        DWORD ln = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+        if (ln > 0 && ln < MAX_PATH) {
+            std::wstring base = std::wstring(local) + L"\\Packages\\";
+            if (!family.empty()) out.push_back(base + family + L"\\LocalState\\games\\com.mojang");
+            out.push_back(base + L"Microsoft.MinecraftUWP_8wekyb3d8bbwe\\LocalState\\games\\com.mojang");
+        }
+        wchar_t roaming[MAX_PATH] {};
+        DWORD rn = GetEnvironmentVariableW(L"APPDATA", roaming, MAX_PATH);
+        if (rn > 0 && rn < MAX_PATH) {
+            out.push_back(std::wstring(roaming) + L"\\Minecraft Bedrock\\Users\\Shared\\games\\com.mojang");
+        }
+        return out;
+    }
+
+    std::wstring findComMojang() {
+        for (const auto& candidate : comMojangCandidates()) {
+            bool ok = dirExists(candidate);
+            packLogLine(std::string("com.mojang candidate: ") + toUtf8(candidate) + (ok ? " [exists]" : " [missing]"));
+            if (ok) return candidate;
+        }
+        return {};
+    }
+
+    std::wstring findGlobalPacksFile(const std::wstring& comMojang) {
+        const std::wstring direct[] = { comMojang + L"\\minecraftpe\\global_resource_packs.json",
+                                        comMojang + L"\\global_resource_packs.json" };
+        for (const auto& path : direct) {
+            std::error_code ec;
+            if (std::filesystem::exists(path, ec)) return path;
+        }
+        std::error_code ec;
+        for (auto it = std::filesystem::recursive_directory_iterator(
+                 comMojang, std::filesystem::directory_options::skip_permission_denied, ec);
+             it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+            if (ec) break;
+            if (it.depth() > 2) {
+                it.disable_recursion_pending();
+                continue;
+            }
+            std::error_code ec2;
+            if (it->is_directory(ec2) && it->path().filename() == L"minecraftWorlds") {
+                it.disable_recursion_pending();
+                continue;
+            }
+            if (it->is_regular_file(ec2) && it->path().filename() == L"global_resource_packs.json") {
+                return it->path().wstring();
+            }
+        }
+        return {};
+    }
+
+    std::wstring findVanillaBiomesClient(const std::wstring& comMojang) {
+        std::vector<std::wstring> candidates;
+        std::wstring exe = exeDirectory();
+        if (!exe.empty()) {
+            candidates.push_back(exe + L"\\data\\resource_packs\\vanilla\\biomes_client.json");
+            candidates.push_back(exe + L"\\data\\biomes_client.json");
+        }
+        candidates.push_back(comMojang + L"\\resource_packs\\vanilla\\biomes_client.json");
+        for (const auto& path : candidates) {
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(path, ec)) return path;
+        }
+        return {};
+    }
+
+    void registerPack(const std::wstring& path, const std::wstring& comMojang) {
+        const std::string entry = std::string("{\"pack_id\":\"") + packHeaderUuid + "\",\"version\":[1,0,0]}";
+        if (path.empty()) {
+            std::wstring target = comMojang + L"\\minecraftpe\\global_resource_packs.json";
+            std::error_code ec;
+            std::filesystem::create_directories(comMojang + L"\\minecraftpe", ec);
+            if (writeWholeFile(target, "[" + entry + "]")) {
+                packLogLine("global packs file was missing, created " + toUtf8(target));
+            } else {
+                packLogLine("global packs file was missing and could not be created at " + toUtf8(target));
+            }
+            return;
+        }
+        std::string text;
+        if (!readWholeFile(path, text)) {
+            packLogLine("could not read " + toUtf8(path));
+            return;
+        }
+        packLogLine("global packs file: " + toUtf8(path));
+        packLogLine("global packs before: " + text);
+        if (text.find(packHeaderUuid) != std::string::npos) {
+            packLogLine("pack already registered");
+            return;
+        }
+        std::string backup;
+        if (!readWholeFile(path + L".g0th1c.bak", backup)) {
+            if (writeWholeFile(path + L".g0th1c.bak", text)) packLogLine("backup written next to the file");
+        }
+        auto close = text.find_last_of(']');
+        if (close == std::string::npos) {
+            packLogLine("global packs file has no closing bracket, left untouched");
+            return;
+        }
+        std::string head = text.substr(0, close);
+        while (!head.empty() && (head.back() == ' ' || head.back() == '\n' || head.back() == '\r' || head.back() == '\t')) {
+            head.pop_back();
+        }
+        auto open = head.find('[');
+        bool emptyArray = open != std::string::npos && head.find_first_not_of(" \t\r\n", open + 1) == std::string::npos;
+        std::string updated = head + (emptyArray ? "" : ",") + entry + "]" + text.substr(close + 1);
+        if (writeWholeFile(path, updated)) {
+            packLogLine("global packs after: " + updated);
+        } else {
+            packLogLine("could not write the global packs file");
+        }
+    }
+
+    void initContentPack() {
+        packInitDone = true;
+        std::wstring comMojang = findComMojang();
+        if (comMojang.empty()) {
+            packLogLine("no com.mojang folder found, nothing installed");
+            return;
+        }
+        std::wstring resourcePacks = comMojang + L"\\resource_packs";
+        std::error_code ec;
+        std::filesystem::create_directories(resourcePacks, ec);
+        packDir = resourcePacks + L"\\" + packFolderName;
+        std::filesystem::create_directories(packDir + L"\\fogs", ec);
+        std::filesystem::create_directories(packDir + L"\\textures\\particle", ec);
+
+        if (!writeWholeFile(packDir + L"\\manifest.json", packManifestJson())) {
+            packLogLine("could not write manifest.json");
+            return;
+        }
+        packLogLine("pack folder: " + toUtf8(packDir));
+
+        std::string vanilla;
+        std::wstring vanillaPath = findVanillaBiomesClient(comMojang);
+        if (!vanillaPath.empty() && readWholeFile(vanillaPath, vanilla)) {
+            packLogLine("biomes_client.json derived from " + toUtf8(vanillaPath));
+        } else {
+            vanilla.clear();
+            packLogLine("vanilla biomes_client.json not found, using a default-only file");
+        }
+        int rewritten = 0;
+        std::string biomes = biomesClientJson(vanilla, rewritten);
+        packLogLine("fog identifiers pointed at " + std::string(packFogId) + ": " + std::to_string(rewritten));
+        if (!writeWholeFile(packDir + L"\\biomes_client.json", biomes)) {
+            packLogLine("could not write biomes_client.json");
+            return;
+        }
+
+        globalPacksPath = findGlobalPacksFile(comMojang);
+        registerPack(globalPacksPath, comMojang);
+
+        std::string particles = base64Decode(transparentPngB64);
+        if (!particles.empty() && writeWholeFile(packDir + L"\\textures\\particle\\particles.png", particles)) {
+            packLogLine("transparent particle atlas written (" + std::to_string(particles.size()) + " bytes)");
+        } else {
+            packLogLine("could not write the transparent particle atlas");
+        }
+        packAvailable = true;
+    }
+
+    void applyContentPack(bool noFog, bool noParticles) {
+        if (!packInitDone) initContentPack();
+        if (!packAvailable) return;
+        if (noFog == lastNoFog && noParticles == lastNoParticles) return;
+        lastNoFog = noFog;
+        lastNoParticles = noParticles;
+
+        std::error_code ec;
+        if (!writeWholeFile(packDir + L"\\fogs\\nofog.json", fogDefinitionJson(noFog))) {
+            packLogLine("could not write the fog definition");
+        }
+        std::wstring atlas = packDir + L"\\textures\\particle\\particles.png";
+        if (noParticles) {
+            std::string png = base64Decode(transparentPngB64);
+            if (!png.empty()) writeWholeFile(atlas, png);
+        } else {
+            std::filesystem::remove(atlas, ec);
+        }
+        packLogLine(std::string("mode: fog ") + (noFog ? "cleared" : "vanilla") + ", particles " +
+                    (noParticles ? "hidden" : "visible") + " - takes effect after Minecraft restarts");
+
+        std::string report = "G0th1c content pack\n";
+        report += packLog;
+        writeToAppData(L"Latite\\Logs\\nofog.log", report);
+    }
+
 }
 
 NoRender::NoRender()
@@ -286,6 +647,7 @@ void NoRender::onFogColor(Event& evG) {
 }
 
 void NoRender::applyAll() {
+    applyContentPack(std::get<BoolValue>(fog), std::get<BoolValue>(particles));
     applySlot(particleSlot, std::get<BoolValue>(particles));
     applySlot(skySlot, std::get<BoolValue>(sky));
     applySlot(weatherSlot, std::get<BoolValue>(weather));
