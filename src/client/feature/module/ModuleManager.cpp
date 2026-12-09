@@ -92,10 +92,10 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<ReachDisplay>());
     this->items.push_back(std::make_shared<MovableCoordinates>());
     this->items.push_back(std::make_shared<FrameTimeDisplay>());
-    // bisect build: disabled(std::make_shared<NoRender>());
-    // bisect build: disabled(std::make_shared<HeldItemInfo>());
-    // bisect build: disabled(std::make_shared<SessionTime>());
-    // bisect build: disabled(std::make_shared<LagMeter>());
+    this->items.push_back(std::make_shared<NoRender>());
+    this->items.push_back(std::make_shared<HeldItemInfo>());
+    this->items.push_back(std::make_shared<SessionTime>());
+    this->items.push_back(std::make_shared<LagMeter>());
 
     for (auto& mod : items) {
         mod->onInit();

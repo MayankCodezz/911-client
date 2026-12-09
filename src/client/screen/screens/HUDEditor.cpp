@@ -52,7 +52,7 @@ void HUDEditor::onRender(Event& ev) {
         });
 
         auto alpha = Latite::getRenderer().getDeltaTime() / 10.f;
-        anim = std::lerp(anim, 1.f, alpha);
+        anim = 1.f; (void)alpha;
 
         float toBlur = Latite::get().getMenuBlur().value_or(0.f);
         if (Latite::get().getMenuBlur()) dc.drawGaussianBlur(toBlur * anim);

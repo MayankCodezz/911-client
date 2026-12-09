@@ -1,4 +1,7 @@
 #include "pch.h"
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include "Renderer.h"
 #include "client/event/Eventing.h"
 #include "client/event/events/RenderOverlayEvent.h"
@@ -390,11 +393,26 @@ std::unique_lock<std::recursive_mutex> Renderer::lock() {
     return std::unique_lock<std::recursive_mutex>(mutex);
 }
 
+static void logRenderError(const char* what, long code) {
+    static std::atomic<int> logged { 0 };
+    if (logged.fetch_add(1) > 20) return;
+    char line[512] {};
+    snprintf(line, sizeof(line), "[G0th1c] render error: %s (0x%08lX)", what, static_cast<unsigned long>(code));
+    OutputDebugStringA(line);
+    const char* appdata = std::getenv("APPDATA");
+    if (!appdata) return;
+    std::string path = std::string(appdata) + "/Latite/Logs/render-errors.log";
+    std::ofstream out(path, std::ios::app);
+    if (out) out << line << std::endl;
+}
+
 void Renderer::render() {
-    if (gameDevice12) {
-        ThrowIfFailed(gameDevice12->GetDeviceRemovedReason());
-    } else {
-        ThrowIfFailed(gameDevice11->GetDeviceRemovedReason());
+    const HRESULT removed = gameDevice12 ? gameDevice12->GetDeviceRemovedReason() : gameDevice11->GetDeviceRemovedReason();
+    if (FAILED(removed)) {
+        // A lost device must never throw out of the game's Present hook.
+        logRenderError("device removed", static_cast<long>(removed));
+        setShouldReinit();
+        return;
     }
 
     if (shouldReinit.exchange(false, std::memory_order_acq_rel)) {
@@ -418,10 +436,21 @@ void Renderer::render() {
     d2dCtx->SetTarget(renderTargets[idx]);
     d2dCtx->BeginDraw();
 
-    RenderOverlayEvent ev { d2dCtx.Get() };
-    Eventing::get().dispatch(ev);
+    try {
+        RenderOverlayEvent ev { d2dCtx.Get() };
+        Eventing::get().dispatch(ev);
+    } catch (...) {
+        // One bad module must not take the whole frame down.
+        logRenderError("overlay draw threw", 0);
+    }
 
-    ThrowIfFailed(d2dCtx->EndDraw());
+    const HRESULT endRes = d2dCtx->EndDraw();
+    if (FAILED(endRes)) {
+        logRenderError(endRes == static_cast<HRESULT>(0x8899000C) ? "device lost" : "EndDraw failed",
+                       static_cast<long>(endRes));
+        d2dCtx->SetTarget(nullptr);
+        setShouldReinit();
+    }
 
     if (gameDevice12) {
         d3d11On12Device->ReleaseWrappedResources(&d3d11Targets[idx], 1);

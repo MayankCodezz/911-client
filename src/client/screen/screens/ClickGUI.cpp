@@ -214,7 +214,7 @@ void ClickGUI::onRender(Event&) {
             D2D1::Matrix3x2F::Scale({ calcAnim, calcAnim }, D2D1_POINT_2F(rect.center().x, rect.center().y)));
         dc.ctx->GetTransform(&currentMatr);
     }
-    calcAnim = std::lerp(calcAnim, isActive() ? 1.f : 0.f, Latite::getRenderer().getDeltaTime() * 1.2f);
+    calcAnim = isActive() ? 1.f : 0.f;
 
     d2d::Color outline = d2d::Color::RGB(0, 0, 0);
     outline.a = 0.28f;
@@ -257,45 +257,30 @@ void ClickGUI::onRender(Event&) {
 
     RectF logoRect = d2d::rectFromStart(rect, offX, rect.top + offY, imgSize, imgSize, rtl);
 
-    // Latite Logo + text
+    // Header: gothic ReXxY wordmark with G0th1c under it
     {
-        {
-            auto bmp = Latite::getAssets().latiteLogo.getBitmap();
-
-            D2D1::Matrix3x2F oMat;
-            auto sz = Latite::getRenderer().getScreenSize();
-
-            D2D1::Matrix3x2F m;
-
-            // dc.ctx->GetTransform(&m);
-            // dc.ctx->SetTransform(D2D1::Matrix3x2F::Scale(41.f / sz.width, 41.f / sz.height) *
-            // D2D1::Matrix3x2F::Translation(logoRect.left, logoRect.top) * m);
-            dc.ctx->DrawBitmap(bmp, logoRect, 1.f);
-            // dc.ctx->DrawImage(compositeEffect.Get(), { 0.f, 0.f });
-            // dc.ctx->SetTransform(m);
+        float bandH = logoRect.getHeight();
+        RectF wordRect { logoRect.left, logoRect.top, logoRect.right, logoRect.bottom };
+        if (auto* wordBmp = Latite::getAssets().latiteLogo.getBitmap()) {
+            auto ws = wordBmp->GetSize();
+            if (ws.width > 0.f && ws.height > 0.f) {
+                float wH = bandH * 0.74f;
+                float wW = ws.width * (wH / ws.height);
+                float maxW = rect.getWidth() * 0.34f;
+                if (wW > maxW) {
+                    wW = maxW;
+                    wH = ws.height * (wW / ws.width);
+                }
+                wordRect = rtl ? RectF { logoRect.right - wW, logoRect.top, logoRect.right, logoRect.top + wH }
+                               : RectF { logoRect.left, logoRect.top, logoRect.left + wW, logoRect.top + wH };
+                dc.ctx->DrawBitmap(wordBmp, wordRect.get(), 1.f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+            }
         }
-
-        // Latite Text
-        float realLogoHeight = rect.getHeight() * 0.077921f;
-        float titleSize = 25.f * adaptedScale;
-        std::wstring titleText = L"G0th1c";
-        float titleGap = 9.f * adaptedScale;
-        float titleWidth = 500.f * adaptedScale;
-        RectF titleRect = rtl ? RectF { logoRect.left - titleGap - titleWidth, logoRect.top, logoRect.left - titleGap,
-                                        logoRect.top + realLogoHeight }
-                              : RectF { logoRect.right + titleGap, logoRect.top, logoRect.right + titleGap + titleWidth,
-                                        logoRect.top + realLogoHeight };
-        dc.drawText(titleRect, titleText, d2d::Color(1.f, 1.f, 1.f, 1.f), FontSelection::PrimaryLight, titleSize,
-                    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
-        {
-            RectF subRect = rtl ? RectF { logoRect.left - titleGap - 255.f * adaptedScale,
-                                          logoRect.top + realLogoHeight, logoRect.left - titleGap,
-                                          logoRect.bottom + 4.f * adaptedScale }
-                                : RectF { logoRect.right + titleGap, logoRect.top + realLogoHeight,
-                                          logoRect.right + 255.f * adaptedScale, logoRect.bottom + 4.f * adaptedScale };
-            dc.drawText(subRect, L"Made By ReXxY", d2d::Color(0.8f, 0.8f, 0.8f, 1.f), FontSelection::PrimaryRegular,
-                        14.f * adaptedScale, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false);
-        }
+        float nameSize = bandH * 0.24f;
+        RectF nameRect { wordRect.left, wordRect.bottom + 1.f * adaptedScale, wordRect.left + 320.f * adaptedScale,
+                         wordRect.bottom + 1.f * adaptedScale + nameSize * 1.6f };
+        dc.drawText(nameRect, L"G0th1c", d2d::Color(1.f, 1.f, 1.f, 1.f), FontSelection::PrimaryLight, nameSize,
+                    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, false);
     }
 
     // X button / other menus
@@ -2195,8 +2180,8 @@ void ClickGUI::drawColorPicker() {
 }
 
 void ClickGUI::onEnable(bool ignoreAnims) {
-    calcAnim = 0.f;
-    if (ignoreAnims) calcAnim = 1.f;
+    calcAnim = 1.f; // no open animation: the menu is fully drawn on its first frame
+    (void)ignoreAnims;
     scroll = 0.f;
     lerpScroll = 0.f;
     mouseButtons = {};
