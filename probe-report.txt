@@ -1,0 +1,94 @@
+=== FogColorEvent
+src/client/event/Events.h:18:#include "events/FogColorEvent.h"
+src/client/event/events/FogColorEvent.h:5:class FogColorEvent : public Event {
+src/client/event/events/FogColorEvent.h:7:    static const uint32_t hash = TOHASH(FogColorEvent);
+src/client/event/events/FogColorEvent.h:9:    FogColorEvent(Color* color)
+src/client/memory/hook/hooks/GeneralHooks.cpp:362:    FogColorEvent ev { out };
+src/client/feature/module/modules/game/EnvironmentChanger.cpp:9:    listen<FogColorEvent>(static_cast<EventListenerFunc>(&EnvironmentChanger::onFogColor));
+src/client/feature/module/modules/game/EnvironmentChanger.cpp:38:    auto& ev = reinterpret_cast<FogColorEvent&>(evG);
+src/client/feature/module/modules/visual/NoRender.cpp:5:#include "client/event/events/FogColorEvent.h"
+src/client/feature/module/modules/visual/NoRender.cpp:125:    listen<FogColorEvent>(static_cast<EventListenerFunc>(&NoRender::onFogColor));
+src/client/feature/module/modules/visual/NoRender.cpp:146:    auto& ev = reinterpret_cast<FogColorEvent&>(evG);
+
+=== chat panel names
+src/client/feature/module/modules/hud/Chat.cpp:154:    auto* panel = root->findFirstDescendantWithName("chat_panel");
+
+=== getOptionsInstance
+src/client/memory/hook/hooks/OptionHooks.cpp:17:    if (options && !optionsInstance) optionsInstance = options;
+src/client/memory/hook/hooks/OptionHooks.h:12:    static void* getOptionsInstance() { return optionsInstance; }
+src/client/memory/hook/hooks/OptionHooks.h:16:    static inline void* optionsInstance = nullptr;
+src/client/feature/module/modules/visual/NoRender.cpp:60:        auto base = reinterpret_cast<uintptr_t>(OptionHooks::getOptionsInstance());
+
+=== dev_disableRender
+src/client/feature/module/modules/visual/NoRender.cpp:85:    OptionSlot particleSlot { "options.dev_disableRenderParticles" };
+src/client/feature/module/modules/visual/NoRender.cpp:86:    OptionSlot skySlot { "options.dev_disableRenderSky" };
+src/client/feature/module/modules/visual/NoRender.cpp:87:    OptionSlot weatherSlot { "options.dev_disableRenderWeather" };
+src/client/feature/module/modules/visual/NoRender.cpp:88:    OptionSlot entitySlot { "options.dev_disableRenderEntities" };
+src/client/feature/module/modules/visual/NoRender.cpp:89:    OptionSlot blockEntitySlot { "options.dev_disableRenderBlockEntities" };
+src/client/feature/module/modules/visual/NoRender.cpp:90:    OptionSlot itemInHandSlot { "options.dev_disableRenderItemInHand" };
+src/client/feature/module/modules/visual/NoRender.cpp:91:    OptionSlot hudSlot { "options.dev_disableRenderHud" };
+src/client/feature/module/modules/visual/NoRender.cpp:92:    OptionSlot chunkMapSlot { "options.dev_showChunkMap" };
+
+=== chat hide settings
+src/client/feature/module/modules/hud/Chat.h:42:	ValueType hideVanillaPanel = BoolValue(false);
+src/client/feature/module/modules/hud/Chat.cpp:30:	addSetting("hideVanillaPanel", L"Hide vanilla chat panel", L"Moves the vanilla HUD chat panel off screen so messages are not shown twice. Chat history in the chat screen is not affected", hideVanillaPanel);
+src/client/feature/module/modules/hud/Chat.cpp:153:    bool want = isEnabled() && std::get<BoolValue>(hideVanillaPanel) && !messages.empty();
+
+=== hook files mentioning chat
+src/client/memory/hook/hooks/GeneralHooks.h
+src/client/memory/hook/hooks/GeneralHooks.cpp
+src/client/memory/hook/hooks/PacketHooks.cpp
+
+=== OptionHooks.cpp
+#include "pch.h"
+#include "OptionHooks.h"
+#include "client/event/Eventing.h"
+#include "client/event/events/GammaEvent.h"
+#include "client/event/events/PerspectiveEvent.h"
+#include "client/event/events/HideHandEvent.h"
+#include "client/event/events/SensitivityEvent.h"
+
+namespace {
+    std::shared_ptr<Hook> getGammaHook;
+    std::shared_ptr<Hook> getPerspectiveHook;
+    std::shared_ptr<Hook> getHideHandHook;
+    std::shared_ptr<Hook> getSensitivityHook;
+}
+
+float OptionHooks::Options_getGamma(void* options, void* a2) {
+    if (options && !optionsInstance) optionsInstance = options;
+    auto o = getGammaHook->oFunc<decltype(&Options_getGamma)>()(options, a2);
+    GammaEvent ev { o };
+    Eventing::get().dispatch(ev);
+    return o;
+}
+
+int OptionHooks::Options_getPerspective(void* options) {
+    auto o = getPerspectiveHook->oFunc<decltype(&Options_getPerspective)>()(options);
+    PerspectiveEvent ev { o };
+    Eventing::get().dispatch(ev);
+    return o;
+}
+
+bool OptionHooks::Options_getHideHand(void* options) {
+    auto o = getHideHandHook->oFunc<decltype(&Options_getHideHand)>()(options);
+    HideHandEvent ev { o };
+    Eventing::get().dispatch(ev);
+    return o;
+}
+
+float OptionHooks::Options_getSensitivity(void* options, unsigned int a2, int a3, int a4, int a5) {
+    auto o = getSensitivityHook->oFunc<decltype(&Options_getSensitivity)>()(options, a2, a3, a4, a5);
+    SensitivityEvent ev { o };
+    Eventing::get().dispatch(ev);
+    return o;
+}
+
+OptionHooks::OptionHooks() {
+    getGammaHook = addHook(Signatures::Options_getGamma.result, Options_getGamma, "Options::getGamma");
+    getPerspectiveHook =
+        addHook(Signatures::Options_getPerspective.result, Options_getPerspective, "Options::getPerspective");
+    getHideHandHook = addHook(Signatures::Options_getHideHand.result, Options_getHideHand, "Options::getHideHand");
+    // getSensitivityHook = addHook(Signatures::Options_getSensitivity.result, Options_getSensitivity,
+    // "Options::getSensitivity");
+}
