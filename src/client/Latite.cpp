@@ -573,6 +573,7 @@ void Latite::threadsafeInit() {
     auto ws = util::StrToWStr(std::string("911"));
 #endif
 
+    ws = L"G0th1c";
     SetWindowTextW(SDK::GameCore::get()->hwnd, ws.c_str());
 
     Latite::getConfigManager().applyModuleConfig();
