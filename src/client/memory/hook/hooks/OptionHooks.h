@@ -9,5 +9,9 @@ private:
     static float Options_getSensitivity(void* options, unsigned int, int a3, int a4, int a5);
 
 public:
+    static void* getOptionsInstance() { return optionsInstance; }
     OptionHooks();
+
+private:
+    static inline void* optionsInstance = nullptr;
 };

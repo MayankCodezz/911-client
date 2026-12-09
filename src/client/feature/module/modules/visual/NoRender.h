@@ -1,0 +1,29 @@
+#pragma once
+#include "../../Module.h"
+
+// Turns off parts of the game's own rendering by flipping Minecraft's hidden dev_* render options.
+// Nothing is patched in the game code and nothing is sent to the server.
+class NoRender : public Module {
+public:
+    NoRender();
+    ~NoRender() override = default;
+
+    void onEnable() override;
+    void onDisable() override;
+
+private:
+    void onTick(Event& evG);
+    void applyAll();
+    void restoreAll();
+    void dumpOptions();
+
+    ValueType particles = BoolValue(false);
+    ValueType sky = BoolValue(false);
+    ValueType weather = BoolValue(false);
+    ValueType entities = BoolValue(false);
+    ValueType blockEntities = BoolValue(false);
+    ValueType itemInHand = BoolValue(false);
+    ValueType hud = BoolValue(false);
+    ValueType chunkMap = BoolValue(false);
+    bool dumped = false;
+};

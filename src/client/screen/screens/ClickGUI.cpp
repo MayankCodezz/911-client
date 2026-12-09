@@ -214,7 +214,7 @@ void ClickGUI::onRender(Event&) {
             D2D1::Matrix3x2F::Scale({ calcAnim, calcAnim }, D2D1_POINT_2F(rect.center().x, rect.center().y)));
         dc.ctx->GetTransform(&currentMatr);
     }
-    calcAnim = std::lerp(calcAnim, isActive() ? 1.f : 0.f, Latite::getRenderer().getDeltaTime() * 0.2f);
+    calcAnim = std::lerp(calcAnim, isActive() ? 1.f : 0.f, Latite::getRenderer().getDeltaTime() * 1.2f);
 
     d2d::Color outline = d2d::Color::RGB(0, 0, 0);
     outline.a = 0.28f;

@@ -62,6 +62,10 @@
 #include "modules/hud/FrameTimeDisplay.h"
 #include "modules/hud/WAILA.h"
 #include "modules/hud/DirectionHud.h"
+#include "modules/visual/NoRender.h"
+#include "modules/hud/HeldItemInfo.h"
+#include "modules/hud/SessionTime.h"
+#include "modules/hud/LagMeter.h"
 
 #include "client/event/events/KeyUpdateEvent.h"
 
@@ -88,6 +92,10 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<ReachDisplay>());
     this->items.push_back(std::make_shared<MovableCoordinates>());
     this->items.push_back(std::make_shared<FrameTimeDisplay>());
+    this->items.push_back(std::make_shared<NoRender>());
+    this->items.push_back(std::make_shared<HeldItemInfo>());
+    this->items.push_back(std::make_shared<SessionTime>());
+    this->items.push_back(std::make_shared<LagMeter>());
 
     for (auto& mod : items) {
         mod->onInit();

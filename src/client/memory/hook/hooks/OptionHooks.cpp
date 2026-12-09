@@ -14,6 +14,7 @@ namespace {
 }
 
 float OptionHooks::Options_getGamma(void* options, void* a2) {
+    if (options && !optionsInstance) optionsInstance = options;
     auto o = getGammaHook->oFunc<decltype(&Options_getGamma)>()(options, a2);
     GammaEvent ev { o };
     Eventing::get().dispatch(ev);

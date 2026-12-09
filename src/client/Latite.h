@@ -119,7 +119,7 @@ public:
 
     [[nodiscard]] KeyValue getMenuKey() { return std::get<KeyValue>(menuKey); }
 
-    [[nodiscard]] ColorValue getAccentColor() { return std::get<ColorValue>(accentColor); }
+    [[nodiscard]] ColorValue getAccentColor() { return ColorValue(0.545f, 0.0f, 0.0f, 1.f); }
 
     [[nodiscard]] bool shouldForceDX11() { return std::get<BoolValue>(useDX11); }
 
