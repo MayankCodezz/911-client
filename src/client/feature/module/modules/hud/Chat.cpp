@@ -185,21 +185,19 @@ void Chat::onRenderLayer(Event& evG) {
 }
 
 void Chat::logChatControls(SDK::UIControl* root) {
-    std::string out = "G0th1c chat controls under hud_screen
-";
+    std::string out = "G0th1c chat controls under hud_screen\n";
     root->getDescendants([&](std::shared_ptr<SDK::UIControl> control) {
         if (!control) return;
         std::string lower = control->name;
         for (auto& c : lower) c = static_cast<char>(::tolower(static_cast<unsigned char>(c)));
         if (lower.find("chat") == std::string::npos) return;
         out += control->name + " at " + std::to_string(static_cast<int>(control->position.x)) + "," +
-               std::to_string(static_cast<int>(control->position.y)) + "
-";
+               std::to_string(static_cast<int>(control->position.y)) + "\n";
     });
     wchar_t dir[MAX_PATH] {};
     DWORD len = GetEnvironmentVariableW(L"APPDATA", dir, MAX_PATH);
     if (len == 0 || len >= MAX_PATH) return;
-    std::wstring full = std::wstring(dir) + L"\Latite\Logs\chat-hide.log";
+    std::wstring full = std::wstring(dir) + L"\\Latite\\Logs\\chat-hide.log";
     FILE* f = nullptr;
     if (_wfopen_s(&f, full.c_str(), L"w") == 0 && f) {
         fwrite(out.data(), 1, out.size(), f);
