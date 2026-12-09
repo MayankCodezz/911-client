@@ -2,6 +2,7 @@
 // LatiteRecode.cpp : Defines the entry point for the application.
 //
 #include <cstdint>
+#include <cstdio>
 
 #include "Latite.h"
 #include "BuildTimestamp.h"
@@ -189,6 +190,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
 
     int sigCount = 0;
     int deadCount = 0;
+    std::string deadLog;
 
     if (Latite::supportsMinecraftVersion(Latite::get().gameVersion)) {
         // not needed as it will always just be latest
@@ -289,9 +291,7 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
         if (!entry.first->mod) continue;
         auto res = entry.first->resolve();
         if (!res) {
-#if LATITE_DEBUG
-            Logger::Warn("Signature {} failed to resolve!", entry.first->name);
-#endif
+            deadLog += std::string(entry.first->name) + "\n";
             deadCount++;
         } else {
             entry.second->result = entry.first->result;
@@ -299,9 +299,26 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
             sigCount++;
         }
     }
-#if LATITE_DEBUG
-    Logger::Info("Resolved {} signatures ({} dead)", sigCount, deadCount);
-#endif
+    {
+        std::ostringstream report;
+        report << "G0th1c signature report\n";
+        report << "game version: " << Latite::get().gameVersion << "\n";
+        report << "resolved: " << sigCount << "\n";
+        report << "dead: " << deadCount << "\n";
+        report << "--- dead signatures ---\n";
+        report << (deadLog.empty() ? std::string("none\n") : deadLog);
+        wchar_t appDir[MAX_PATH] {};
+        DWORD appLen = GetEnvironmentVariableW(L"APPDATA", appDir, MAX_PATH);
+        if (appLen != 0 && appLen < MAX_PATH) {
+            std::wstring sigPath = std::wstring(appDir) + L"\\Latite\\Logs\\signatures.log";
+            FILE* sigFile = nullptr;
+            if (_wfopen_s(&sigFile, sigPath.c_str(), L"w") == 0 && sigFile) {
+                const std::string sigText = report.str();
+                fwrite(sigText.data(), 1, sigText.size(), sigFile);
+                fclose(sigFile);
+            }
+        }
+    }
 
     MH_Initialize();
     new (hooks) LatiteHooks();

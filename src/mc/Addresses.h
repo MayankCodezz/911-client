@@ -1,8 +1,6 @@
 #pragma once
 
-#ifdef LATITE_DEBUG
 #define API_NAMES
-#endif
 
 #include "util/signature.h"
 
