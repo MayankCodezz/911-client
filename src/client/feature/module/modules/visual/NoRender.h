@@ -13,10 +13,12 @@ public:
 
 private:
     void onTick(Event& evG);
+    void onFogColor(Event& evG);
     void applyAll();
     void restoreAll();
     void dumpOptions();
 
+    ValueType fog = BoolValue(false);
     ValueType particles = BoolValue(false);
     ValueType sky = BoolValue(false);
     ValueType weather = BoolValue(false);

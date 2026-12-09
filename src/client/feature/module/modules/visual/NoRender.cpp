@@ -2,6 +2,7 @@
 #include "NoRender.h"
 #include "client/memory/hook/hooks/OptionHooks.h"
 #include "client/event/events/TickEvent.h"
+#include "client/event/events/FogColorEvent.h"
 #include <cstring>
 #include <cstdio>
 #include <string>
@@ -109,6 +110,7 @@ NoRender::NoRender()
              L"Stops the game drawing particles, sky, weather, entities, block entities, the held item and the HUD. "
              L"Nothing is sent to the server.",
              GAME, nokeybind) {
+    addSetting("fog", L"Fog", L"Clears fog in every dimension, including the Nether and underwater", fog);
     addSetting("particles", L"Particles", L"Stops particles (explosions, potions, splashes, smoke, flames)", particles);
     addSetting("sky", L"Sky", L"Stops drawing the sky, sun, moon and clouds", sky);
     addSetting("weather", L"Weather", L"Stops rain and snow", weather);
@@ -120,6 +122,7 @@ NoRender::NoRender()
     addSetting("chunkMap", L"Chunk Map", L"Shows the game's chunk map overlay", chunkMap);
 
     listen<TickEvent>(static_cast<EventListenerFunc>(&NoRender::onTick));
+    listen<FogColorEvent>(static_cast<EventListenerFunc>(&NoRender::onFogColor));
 }
 
 void NoRender::onEnable() {
@@ -136,6 +139,13 @@ void NoRender::onTick(Event& evG) {
         dumped = true;
     }
     applyAll();
+}
+
+void NoRender::onFogColor(Event& evG) {
+    if (!std::get<BoolValue>(fog)) return;
+    auto& ev = reinterpret_cast<FogColorEvent&>(evG);
+    // Alpha 0 makes the fog blend a no-op: no fog colour and no distance haze.
+    ev.setAlpha(0.f);
 }
 
 void NoRender::applyAll() {

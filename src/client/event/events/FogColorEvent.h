@@ -15,6 +15,10 @@ public:
         color->b = b;
     }
 
+    void setAlpha(float a) {
+        color->a = a;
+    }
+
 protected:
     Color* color;
 };
