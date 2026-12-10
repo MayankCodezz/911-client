@@ -194,6 +194,8 @@ namespace {
         int valueAfter = -1;
         bool wrote = false;
         bool readBackOk = false;
+        bool refused = false;
+        int lastRequested = -1;
     };
 
     OptionSlot particleSlot { "options.dev_disableRenderParticles" };
@@ -207,6 +209,10 @@ namespace {
     OptionSlot fogQualitySlot { "options.volumetricFogQuality" };
 
     int fogQualityOriginal = -1;
+    int fogQualityTarget = -1;
+    int fogQualitySettled = -2;
+    bool fogQualityDone = false;
+    const int fogRecheckTicks = 300;
     std::string fogAttempts = "not run";
 
     int readIntAt(uintptr_t addr) {
@@ -225,47 +231,65 @@ namespace {
     }
 
     // The only fog-named option this build has is volumetricFogQuality. Fog distance itself is
-    // engine data with no setter here, so this switch is the one live lever: write it to 0 and
-    // read it back. If the game refuses 0, the value comes back changed and the log says so.
+    // engine data with no setter here, so this switch is the one live lever.
+    //
+    // It is written once per state change, never per frame: every write makes the game
+    // re-evaluate its options, and doing that 60 times a second is what made the client lag.
+    // A read every fogRecheckTicks only re-applies if something changed the value behind us.
+    int fogQualityRecheck = 0;
+
     void applyFogOptions(bool on) {
         if (!fogQualitySlot.address) {
             if (auto* e = findOption(fogQualitySlot.name)) fogQualitySlot.address = e->object;
         }
-        if (fogQualitySlot.address) {
-            int current = readIntAt(fogQualitySlot.address + optionValueOffset);
-            if (fogQualityOriginal < 0 && current >= 0) fogQualityOriginal = current;
-            if (on) {
-                const int tries[3] = { 0, 3, 2 };
-                fogAttempts.clear();
-                for (int i = 0; i < 3; i++) {
-                    writeIntAt(fogQualitySlot.address + optionValueOffset, tries[i]);
-                    int after = readIntAt(fogQualitySlot.address + optionValueOffset);
-                    fogAttempts += "volumetricFogQuality write " + std::to_string(tries[i]) + " -> " +
-                                   std::to_string(after) + "\n";
-                    if (after == tries[i]) break;
-                }
-            } else if (fogQualityOriginal >= 0) {
-                writeIntAt(fogQualitySlot.address + optionValueOffset, fogQualityOriginal);
-                fogAttempts = "volumetricFogQuality restored " + std::to_string(fogQualityOriginal) + "\n";
-            }
-        } else {
-            fogAttempts = "volumetricFogQuality NOT FOUND\n";
+        if (!fogQualitySlot.address) {
+            if (fogAttempts.empty()) fogAttempts = "volumetricFogQuality NOT FOUND\n";
+            return;
         }
 
-        for (const auto& e : optionTable()) {
-            if (e.name.empty()) continue;
-            std::string lower = e.name;
-            for (auto& ch : lower) ch = static_cast<char>(::tolower(static_cast<unsigned char>(ch)));
-            if (lower.find("fog") == std::string::npos) continue;
-            if (lower.find("disable") == std::string::npos && lower.find("hide") == std::string::npos &&
-                lower.find("render") == std::string::npos) continue;
-            bool current = false;
-            if (!readBool(e.object + optionValueOffset, current)) continue;
-            if (current != on) writeBool(e.object + optionValueOffset, on);
+        int current = readIntAt(fogQualitySlot.address + optionValueOffset);
+        if (fogQualityOriginal < 0 && current >= 0) fogQualityOriginal = current;
+        int want = on ? 0 : fogQualityOriginal;
+        if (want < 0) return;
+
+        if (fogQualityDone && fogQualityTarget == want) {
+            if (++fogQualityRecheck < fogRecheckTicks) return;
+            fogQualityRecheck = 0;
+            if (current == fogQualitySettled) return;
+            fogQualityDone = false;
         }
+
+        fogAttempts.clear();
+        int after = current;
+        if (on) {
+            const int tries[3] = { 0, 3, 2 };
+            for (int i = 0; i < 3; i++) {
+                writeIntAt(fogQualitySlot.address + optionValueOffset, tries[i]);
+                after = readIntAt(fogQualitySlot.address + optionValueOffset);
+                fogAttempts += "volumetricFogQuality write " + std::to_string(tries[i]) + " -> " +
+                               std::to_string(after) + "\n";
+                if (after == tries[i]) break;
+            }
+        } else {
+            writeIntAt(fogQualitySlot.address + optionValueOffset, want);
+            after = readIntAt(fogQualitySlot.address + optionValueOffset);
+            fogAttempts = "volumetricFogQuality restored " + std::to_string(want) + " -> " +
+                          std::to_string(after) + "\n";
+        }
+        fogQualityTarget = want;
+        fogQualitySettled = after;
+        fogQualityDone = true;
+        fogQualityRecheck = 0;
+        stateDirty = true;
     }
 
     bool applySlot(OptionSlot& slot, bool value) {
+        int requested = value ? 1 : 0;
+        if (slot.lastRequested != requested) {
+            slot.lastRequested = requested;
+            slot.refused = false;
+        }
+        if (slot.refused) return false;
         if (!slot.address) {
             if (auto* e = findOption(slot.name)) slot.address = e->object;
         }
@@ -282,10 +306,19 @@ namespace {
         }
         if (slot.firstSeenValue < 0) slot.firstSeenValue = current ? 1 : 0;
         slot.valueBefore = current ? 1 : 0;
-        if (current != value) slot.wrote = writeBool(slot.address + optionValueOffset, value);
+        if (current != value) {
+            slot.wrote = writeBool(slot.address + optionValueOffset, value);
+            stateDirty = true;
+        }
         bool after = false;
         slot.readBackOk = readBool(slot.address + optionValueOffset, after);
         slot.valueAfter = slot.readBackOk ? (after ? 1 : 0) : -1;
+        if (slot.wrote && slot.valueAfter != requested) {
+            // The game did not keep the value. Stop writing it every frame; try again only
+            // when the setting is toggled.
+            slot.refused = true;
+            stateDirty = true;
+        }
         return current == value || slot.wrote;
     }
 
@@ -333,6 +366,10 @@ namespace {
     bool packInitDone = false;
     bool packAvailable = false;
     bool lastNoFog = false;
+    bool packModeLogged = false;
+    bool packMissingLogged = false;
+    bool stateDirty = false;
+    bool firstStatusLogged = false;
     bool lastNoParticles = false;
     std::vector<std::wstring> packDirs;
     std::vector<std::wstring> packRoots;
@@ -680,7 +717,7 @@ namespace {
 
     // Reads the disk back and states plainly whether the pack is registered where the game looks.
     std::string verdictLines() {
-        std::string out = "G0th1c content pack v1.23\n";
+        std::string out = "G0th1c content pack v1.24\n";
         if (packRoots.empty()) out += "pack folder: none installed\n";
         bool anyListed = false;
         bool anyManifest = false;
@@ -773,10 +810,14 @@ namespace {
     void applyContentPack(bool noFog, bool noParticles) {
         if (!packInitDone) initContentPack();
         if (!packAvailable) {
-            flushLog("no pack installed");
+            if (!packMissingLogged) {
+                packMissingLogged = true;
+                flushLog("no pack installed");
+            }
             return;
         }
-        if (noFog != lastNoFog || noParticles != lastNoParticles) {
+        bool modeChanged = noFog != lastNoFog || noParticles != lastNoParticles;
+        if (modeChanged) {
             lastNoFog = noFog;
             lastNoParticles = noParticles;
             std::error_code ec;
@@ -795,8 +836,13 @@ namespace {
             packLogLine(std::string("mode: fog ") + (noFog ? "cleared" : "vanilla") + ", particles " +
                         (noParticles ? "hidden" : "visible") + " - takes effect after Minecraft restarts");
         }
-        flushLog(std::string("mode fog ") + (noFog ? "cleared" : "vanilla") + ", particles " +
-                 (noParticles ? "hidden" : "visible"));
+        // Only on a real change. This used to run every tick, which meant a disk write per frame
+        // and was the main source of the stutter while the module was on.
+        if (modeChanged || !packModeLogged) {
+            packModeLogged = true;
+            flushLog(std::string("mode fog ") + (noFog ? "cleared" : "vanilla") + ", particles " +
+                     (noParticles ? "hidden" : "visible"));
+        }
     }
 
 }
@@ -839,9 +885,12 @@ void NoRender::onTick(Event& evG) {
         dumped = true;
     }
     applyAll();
-    if (++statusTicks >= 120) {
-        statusTicks = 0;
+    // No timer. The log is written when something actually changed, so a steady state costs
+    // nothing and nothing touches the disk while he plays.
+    if (stateDirty || !firstStatusLogged) {
         logStatus();
+        stateDirty = false;
+        firstStatusLogged = true;
     }
 }
 
@@ -880,7 +929,7 @@ void NoRender::restoreAll() {
 void NoRender::dumpOptions() {
     const auto& table = optionTable();
 
-    std::string out = "G0th1c v1.23 option table\n";
+    std::string out = "G0th1c v1.24 option table\n";
     out += "options base: " + (probe.base ? hexString(probe.base) : std::string("not found")) + "\n";
     out += "source: " + sourceLine() + "\n";
     out += "plausible slots: " + std::to_string(probe.plausible) + " of " + std::to_string(optionCount) + "\n";
@@ -918,9 +967,12 @@ void NoRender::logStatus() {
                " first " + std::to_string(slot->firstSeenValue) +
                " before " + std::to_string(slot->valueBefore) +
                " wrote " + (slot->wrote ? "1" : "0") +
-               " after " + std::to_string(slot->valueAfter) + "\n";
+               " after " + std::to_string(slot->valueAfter) +
+               (slot->refused ? " refused" : "") + "\n";
     }
     out += "fog switch: " + fogAttempts;
+    out += "fog quality now: " + std::to_string(fogQualitySettled) + " (wanted " +
+           std::to_string(fogQualityTarget) + ", original " + std::to_string(fogQualityOriginal) + ")\n";
     int fogNames = 0;
     for (const auto& e : optionTable()) {
         if (e.name.empty()) continue;
