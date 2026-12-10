@@ -127,6 +127,9 @@ namespace {
 
     Probe probe;
 
+    bool stateDirty = false;
+    bool firstStatusLogged = false;
+
     const std::vector<OptionEntry>& optionTable() {
         static std::vector<OptionEntry> entries;
         static uintptr_t builtFor = 0;
@@ -368,8 +371,6 @@ namespace {
     bool lastNoFog = false;
     bool packModeLogged = false;
     bool packMissingLogged = false;
-    bool stateDirty = false;
-    bool firstStatusLogged = false;
     bool lastNoParticles = false;
     std::vector<std::wstring> packDirs;
     std::vector<std::wstring> packRoots;
