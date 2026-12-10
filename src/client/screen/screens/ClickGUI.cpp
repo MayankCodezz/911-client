@@ -279,7 +279,7 @@ void ClickGUI::onRender(Event&) {
         float nameSize = bandH * 0.24f;
         RectF nameRect { wordRect.left, wordRect.bottom + 1.f * adaptedScale, wordRect.left + 320.f * adaptedScale,
                          wordRect.bottom + 1.f * adaptedScale + nameSize * 1.6f };
-        dc.drawText(nameRect, L"G0th1c v1.22", d2d::Color(1.f, 1.f, 1.f, 1.f), FontSelection::PrimaryLight, nameSize,
+        dc.drawText(nameRect, L"G0th1c v1.23", d2d::Color(1.f, 1.f, 1.f, 1.f), FontSelection::PrimaryLight, nameSize,
                     DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, false);
     }
 

@@ -188,6 +188,12 @@ namespace {
     struct OptionSlot {
         const char* name;
         uintptr_t address = 0;
+        bool found = false;
+        int firstSeenValue = -1;
+        int valueBefore = -1;
+        int valueAfter = -1;
+        bool wrote = false;
+        bool readBackOk = false;
     };
 
     OptionSlot particleSlot { "options.dev_disableRenderParticles" };
@@ -198,10 +204,54 @@ namespace {
     OptionSlot itemInHandSlot { "options.dev_disableRenderItemInHand" };
     OptionSlot hudSlot { "options.dev_disableRenderHud" };
     OptionSlot chunkMapSlot { "options.dev_showChunkMap" };
+    OptionSlot fogQualitySlot { "options.volumetricFogQuality" };
 
-    // Flips any hidden dev_* switch the game has for fog. This is the only live route:
-    // the engine computes fog distance itself and exposes no setter here.
+    int fogQualityOriginal = -1;
+    std::string fogAttempts = "not run";
+
+    int readIntAt(uintptr_t addr) {
+        int value = -1;
+        if (!readInt(addr, value)) return -1;
+        return value;
+    }
+
+    bool writeIntAt(uintptr_t addr, int value) {
+        __try {
+            *reinterpret_cast<int*>(addr) = value;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            return false;
+        }
+        return true;
+    }
+
+    // The only fog-named option this build has is volumetricFogQuality. Fog distance itself is
+    // engine data with no setter here, so this switch is the one live lever: write it to 0 and
+    // read it back. If the game refuses 0, the value comes back changed and the log says so.
     void applyFogOptions(bool on) {
+        if (!fogQualitySlot.address) {
+            if (auto* e = findOption(fogQualitySlot.name)) fogQualitySlot.address = e->object;
+        }
+        if (fogQualitySlot.address) {
+            int current = readIntAt(fogQualitySlot.address + optionValueOffset);
+            if (fogQualityOriginal < 0 && current >= 0) fogQualityOriginal = current;
+            if (on) {
+                const int tries[3] = { 0, 3, 2 };
+                fogAttempts.clear();
+                for (int i = 0; i < 3; i++) {
+                    writeIntAt(fogQualitySlot.address + optionValueOffset, tries[i]);
+                    int after = readIntAt(fogQualitySlot.address + optionValueOffset);
+                    fogAttempts += "volumetricFogQuality write " + std::to_string(tries[i]) + " -> " +
+                                   std::to_string(after) + "\n";
+                    if (after == tries[i]) break;
+                }
+            } else if (fogQualityOriginal >= 0) {
+                writeIntAt(fogQualitySlot.address + optionValueOffset, fogQualityOriginal);
+                fogAttempts = "volumetricFogQuality restored " + std::to_string(fogQualityOriginal) + "\n";
+            }
+        } else {
+            fogAttempts = "volumetricFogQuality NOT FOUND\n";
+        }
+
         for (const auto& e : optionTable()) {
             if (e.name.empty()) continue;
             std::string lower = e.name;
@@ -219,14 +269,24 @@ namespace {
         if (!slot.address) {
             if (auto* e = findOption(slot.name)) slot.address = e->object;
         }
-        if (!slot.address) return false;
+        if (!slot.address) {
+            slot.found = false;
+            return false;
+        }
+        slot.found = true;
         bool current = false;
         if (!readBool(slot.address + optionValueOffset, current)) {
             slot.address = 0;
+            slot.found = false;
             return false;
         }
-        if (current == value) return true;
-        return writeBool(slot.address + optionValueOffset, value);
+        if (slot.firstSeenValue < 0) slot.firstSeenValue = current ? 1 : 0;
+        slot.valueBefore = current ? 1 : 0;
+        if (current != value) slot.wrote = writeBool(slot.address + optionValueOffset, value);
+        bool after = false;
+        slot.readBackOk = readBool(slot.address + optionValueOffset, after);
+        slot.valueAfter = slot.readBackOk ? (after ? 1 : 0) : -1;
+        return current == value || slot.wrote;
     }
 
     std::string hexString(uintptr_t value) {
@@ -620,7 +680,7 @@ namespace {
 
     // Reads the disk back and states plainly whether the pack is registered where the game looks.
     std::string verdictLines() {
-        std::string out = "G0th1c content pack v1.22\n";
+        std::string out = "G0th1c content pack v1.23\n";
         if (packRoots.empty()) out += "pack folder: none installed\n";
         bool anyListed = false;
         bool anyManifest = false;
@@ -820,7 +880,7 @@ void NoRender::restoreAll() {
 void NoRender::dumpOptions() {
     const auto& table = optionTable();
 
-    std::string out = "G0th1c option table\n";
+    std::string out = "G0th1c v1.23 option table\n";
     out += "options base: " + (probe.base ? hexString(probe.base) : std::string("not found")) + "\n";
     out += "source: " + sourceLine() + "\n";
     out += "plausible slots: " + std::to_string(probe.plausible) + " of " + std::to_string(optionCount) + "\n";
@@ -854,11 +914,13 @@ void NoRender::logStatus() {
         if (!slot->address) {
             if (auto* e = findOption(slot->name)) slot->address = e->object;
         }
-        bool value = false;
-        bool ok = slot->address != 0 && readBool(slot->address + optionValueOffset, value);
-        out += std::string(slot->name) + ": ";
-        out += ok ? (value ? "value 1\n" : "value 0\n") : "NOT FOUND\n";
+        out += std::string(slot->name) + ": found " + (slot->found ? "1" : "0") +
+               " first " + std::to_string(slot->firstSeenValue) +
+               " before " + std::to_string(slot->valueBefore) +
+               " wrote " + (slot->wrote ? "1" : "0") +
+               " after " + std::to_string(slot->valueAfter) + "\n";
     }
+    out += "fog switch: " + fogAttempts;
     int fogNames = 0;
     for (const auto& e : optionTable()) {
         if (e.name.empty()) continue;
