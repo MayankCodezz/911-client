@@ -23,18 +23,24 @@ public:
         requires std::derived_from<std::remove_reference_t<T>, Event>
     {
         using EventType = std::remove_reference_t<T>;
-        std::vector<Registration> snapshot;
 
+        // The listener list for this event type is built when listeners are added or removed, not
+        // here. A dispatch is one map lookup and one shared_ptr copy: no vector allocation, and no
+        // scan over every listener in the client.
+        std::shared_ptr<const RegistrationList> registrations;
         {
             std::shared_lock lock { mutex };
-            for (auto const& registration : listeners) {
-                if (registration.hash == EventType::hash) {
-                    snapshot.push_back(registration);
-                }
+            if (!byHash) {
+                return false;
             }
+            auto const it = byHash->find(EventType::hash);
+            if (it == byHash->end() || !it->second) {
+                return false;
+            }
+            registrations = it->second;
         }
 
-        for (auto const& registration : snapshot) {
+        for (auto const& registration : *registrations) {
             auto const& state = registration.state;
             std::lock_guard invocationLock { state->invocationMutex };
 
@@ -104,6 +110,7 @@ public:
             std::erase_if(listeners, [&](Registration const& registration) {
                 return registration.state == state;
             });
+            rebuildCacheLocked();
         }
 
         std::lock_guard invocationLock { state->invocationMutex };
@@ -130,6 +137,9 @@ private:
         std::shared_ptr<ListenerState> state;
     };
 
+    using RegistrationList = std::vector<Registration>;
+    using RegistrationMap = std::unordered_map<uint32_t, std::shared_ptr<const RegistrationList>>;
+
     void addListener(uint32_t hash, EventListener callback) {
         if (!callback.listener || callback.fptr == nullptr) {
             return;
@@ -145,9 +155,27 @@ private:
         std::stable_sort(listeners.begin(), listeners.end(), [](Registration const& left, Registration const& right) {
             return left.callback.priority > right.callback.priority;
         });
+        rebuildCacheLocked();
+    }
+
+    // Caller holds the write lock. The old map stays alive for any dispatch that is already
+    // iterating it.
+    void rebuildCacheLocked() {
+        std::unordered_map<uint32_t, RegistrationList> built;
+        built.reserve(32);
+        for (auto const& registration : listeners) {
+            built[registration.hash].push_back(registration);
+        }
+
+        auto fresh = std::make_shared<RegistrationMap>();
+        for (auto& entry : built) {
+            (*fresh)[entry.first] = std::make_shared<const RegistrationList>(std::move(entry.second));
+        }
+        byHash = std::move(fresh);
     }
 
     std::shared_mutex mutex;
     std::vector<Registration> listeners;
     std::unordered_map<Listener*, std::shared_ptr<ListenerState>> listenerStates;
+    std::shared_ptr<const RegistrationMap> byHash;
 };

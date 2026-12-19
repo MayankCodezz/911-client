@@ -11,66 +11,44 @@ namespace {
                c == '-';
     }
 
-    // End of one parameter that follows a '*' separator. Numeric parameters stop at the first
-    // character that is not a digit, so "cc_hotbar_text*1000Objective: ..." keeps the "Objective:".
-    size_t skipParam(std::string const& s, size_t i) {
-        if (i >= s.size()) return i;
-        if (s[i] >= '0' && s[i] <= '9') {
-            while (i < s.size() && s[i] >= '0' && s[i] <= '9') i++;
-            return i;
-        }
-        while (i < s.size() && (isKeyChar(s[i]) || s[i] == ':' || s[i] == '/')) i++;
-        return i;
-    }
-
     // Server packs (CubeCraft and friends) send their HUD text as translation keys. When the key is
     // not in the language file the game prints the key and its parameters, so the screen ends up
-    // showing things like "cc_hotbar_text*1000" or "battlearena_hud*textures/ui/game_icons/...".
-    // Cut those out and leave the rest of the line alone.
-    bool stripRawKeys(std::string& s) {
-        bool changed = false;
+    // showing lines like "cc_hotbar_text*1000" or "battlearena_hud*textures/ui/game_icons/...".
+    // Those lines are never text a player should see, so the whole line goes.
+    bool looksLikeRawServerText(std::string const& s) {
+        if (s.find("cc_") != std::string::npos) return true;
+        if (s.find("textures/") != std::string::npos) return true;
+        if (s.find("\xC3\x97") != std::string::npos) return true; // the game's key/parameter separator
 
-        // The game joins a key and its parameters with U+00D7; treat it as the same separator.
-        for (size_t i = 0; i + 2 < s.size();) {
-            if (static_cast<unsigned char>(s[i]) == 0xC3 && static_cast<unsigned char>(s[i + 1]) == 0x97) {
-                s.replace(i, 2, "*");
-                changed = true;
-                continue;
-            }
-            i++;
+        // "key*param", where the part before the star reads like a key
+        for (size_t i = 1; i < s.size(); i++) {
+            if (s[i] != '*') continue;
+            size_t back = i;
+            while (back > 0 && isKeyChar(s[back - 1])) back--;
+            if (back < i && s.find('_', back) < i) return true;
         }
 
-        for (size_t i = 0; i < s.size();) {
-            bool junk = s.compare(i, 3, "cc_") == 0 || s.compare(i, 9, "textures/") == 0;
-
-            if (!junk && s[i] == '*') {
-                size_t back = i;
-                while (back > 0 && isKeyChar(s[back - 1])) back--;
-                junk = back < i && s.find('_', back) < i;
+        // the whole line is a single key-looking token, e.g. "cc_hotbar_text" or "galaxite_kills"
+        bool hasSpace = s.find(' ') != std::string::npos;
+        bool hasUnderscore = s.find('_') != std::string::npos;
+        if (!hasSpace && hasUnderscore && s.size() > 4) {
+            bool allKeyChars = true;
+            for (char c : s) {
+                if (!isKeyChar(c)) {
+                    allKeyChars = false;
+                    break;
+                }
             }
-
-            if (!junk) {
-                i++;
-                continue;
-            }
-
-            size_t start = i;
-            while (start > 0 && isKeyChar(s[start - 1])) start--;
-
-            size_t end = i;
-            while (end < s.size() && (isKeyChar(s[end]) || s[end] == ':' || s[end] == '/')) end++;
-            while (end < s.size() && s[end] == '*') {
-                end = skipParam(s, end + 1);
-            }
-
-            s.erase(start, end - start);
-            changed = true;
-            i = start;
+            if (allKeyChars) return true;
         }
 
-        while (!s.empty() && (s.front() == ' ' || s.front() == '\n' || s.front() == '\r')) s.erase(s.begin());
+        return false;
+    }
 
-        return changed;
+    bool cleanServerText(std::string& s) {
+        if (s.empty() || !looksLikeRawServerText(s)) return false;
+        s.clear();
+        return true;
     }
 }
 
@@ -108,7 +86,7 @@ void HideUI::onPacketReceive(Event& evG) {
         auto* t = static_cast<SDK::SetTitlePacket*>(pkt);
         if (!t) return;
 
-        if (strip && !t->text.empty()) stripRawKeys(t->text);
+        if (strip) cleanServerText(t->text);
 
         switch (t->type) {
         case SDK::TitleType::Title:
@@ -127,11 +105,11 @@ void HideUI::onPacketReceive(Event& evG) {
         auto* t = static_cast<SDK::TextPacket*>(pkt);
         if (!t) return;
         // Only the server's own HUD lines; player chat is left exactly as typed.
-        if (t->type != SDK::TextPacketType::TIP && t->type != SDK::TextPacketType::POPUP &&
-            t->type != SDK::TextPacketType::JUKEBOX_POPUP && t->type != SDK::TextPacketType::SYSTEM_MESSAGE) {
+        if (t->type == SDK::TextPacketType::CHAT || t->type == SDK::TextPacketType::WHISPER ||
+            t->type == SDK::TextPacketType::OBJECT_WHISPER) {
             return;
         }
         std::string* m = t->getMessage();
-        if (m && !m->empty()) stripRawKeys(*m);
+        if (m) cleanServerText(*m);
     }
 }
