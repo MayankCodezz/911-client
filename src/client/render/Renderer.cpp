@@ -406,6 +406,13 @@ static void logRenderError(const char* what, long code) {
     if (out) out << line << std::endl;
 }
 
+bool Renderer::overlayNeeded() {
+    if (Latite::getScreenManager().getActiveScreen().has_value()) return true;
+    if (Latite::getNotifications().hasPending()) return true;
+    if (Latite::getModuleManager().hasActiveHudModule()) return true;
+    return false;
+}
+
 void Renderer::render() {
     const HRESULT removed = gameDevice12 ? gameDevice12->GetDeviceRemovedReason() : gameDevice11->GetDeviceRemovedReason();
     if (FAILED(removed)) {
@@ -427,6 +434,12 @@ void Renderer::render() {
     lastTime = now;
 
     if (!hasInit.load(std::memory_order_acquire)) return;
+
+    // Nothing of ours is on screen: skip the D3D11On12 interop and the Direct2D pass entirely.
+    if (!overlayNeeded()) {
+        this->hasCopiedBitmap = false;
+        return;
+    }
 
     auto idx = swapChain4->GetCurrentBackBufferIndex();
     if (gameDevice12) {

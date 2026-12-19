@@ -17,6 +17,13 @@ public:
     [[nodiscard]] bool shouldListen() override { return !shuttingDown.load(std::memory_order_acquire); }
     [[nodiscard]] bool shouldHideModulesForTabList() const noexcept;
 
+    [[nodiscard]] bool hasActiveHudModule() {
+        for (auto& mod : items) {
+            if (mod && mod->isEnabled() && mod->getCategory() == Module::HUD) return true;
+        }
+        return false;
+    }
+
     bool registerScriptModule(JsModule* mod) {
         for (auto& mod_ : items) {
             if (mod_->name() == mod->name()) {

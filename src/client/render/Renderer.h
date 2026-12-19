@@ -196,6 +196,27 @@ public:
         return newBitmap;
     }
 
+    [[nodiscard]] ID2D1Bitmap1* getCurrentTarget() {
+        if (!swapChain4 || renderTargets.empty()) return nullptr;
+        return renderTargets[swapChain4->GetCurrentBackBufferIndex()];
+    }
+
+    [[nodiscard]] ID2D1Bitmap1* createBitmapOfCurrentSize() {
+        ID2D1Bitmap1* src = getCurrentTarget();
+        if (!src || !d2dCtx) return nullptr;
+        ID2D1Bitmap1* out = nullptr;
+        HRESULT hr = d2dCtx->CreateBitmap(src->GetPixelSize(), nullptr, 0,
+                                          D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, src->GetPixelFormat()),
+                                          &out);
+        return SUCCEEDED(hr) ? out : nullptr;
+    }
+
+    [[nodiscard]] bool copyCurrentInto(ID2D1Bitmap1* dst) {
+        ID2D1Bitmap1* src = getCurrentTarget();
+        if (!dst || !src) return false;
+        return SUCCEEDED(dst->CopyFromBitmap(nullptr, src, nullptr));
+    }
+
     [[nodiscard]] ID2D1Bitmap1* copyCurrentBitmap() {
         auto idx = swapChain4->GetCurrentBackBufferIndex();
         ID2D1Bitmap1* myBitmap = this->renderTargets[idx];

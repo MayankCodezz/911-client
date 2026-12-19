@@ -3,7 +3,7 @@
 #include "client/event/events/RenderOverlayEvent.h"
 #include "client/event/events/RendererCleanupEvent.h"
 #include "../../Module.h"
-#include <vector>
+#include <array>
 
 class MotionBlur : public Module {
 public:
@@ -19,14 +19,20 @@ public:
 
 private:
     void clearFrames();
+    bool ensureFrames(size_t count);
 
-    // For "Pixel average" mode
-    std::vector<ID2D1Bitmap1*> m_frameHistory;
+    // A full-screen bitmap per remembered frame, created once and reused. The old code created a
+    // new full-screen bitmap and copied the whole backbuffer into it every single frame, which is
+    // what halved the frame rate on a weak GPU.
+    static constexpr size_t maxFrames = 6;
+    std::array<ID2D1Bitmap1*, maxFrames> m_frames {};
+    size_t m_head = 0;
+    size_t m_used = 0;
 
-    // For "Single frame" mode
-    ID2D1Bitmap1* m_previousFrameBitmap = nullptr;
-
-    bool m_lastModeWasPixelAverage = false;
+    // Motion blur only makes sense while the camera moves; standing still costs nothing.
+    bool m_hasLast = false;
+    Vec2 m_lastRot {};
+    Vec3 m_lastPos {};
 
     ValueType usePixelAverage = BoolValue(true);
     ValueType intensity = FloatValue(5.f);

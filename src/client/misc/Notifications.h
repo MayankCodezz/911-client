@@ -7,6 +7,8 @@ public:
 
     void push(std::wstring message);
 
+    [[nodiscard]] bool hasPending() const { return !toasts.empty(); }
+
 private:
     void onRender(Event& ev);
 
