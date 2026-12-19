@@ -249,6 +249,9 @@ void ClickGUI::onRender(Event&) {
             dc.ctx->DrawBitmap(menuBgBmp, bgRect.get(), 1.f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
         }
     }
+    // menu scrim: the artwork behind the panel must never fight the module rows
+    dc.fillRoundedRectangle(rect, d2d::Color(0.f, 0.f, 0.f, 0.55f), 19.f * adaptedScale);
+
     dc.drawRoundedRectangle(rect, outline, 19.f * adaptedScale, 4.f * adaptedScale, DrawUtil::OutlinePosition::Outside);
 
     float offX = 0.01689f * rect.getWidth();
@@ -279,7 +282,7 @@ void ClickGUI::onRender(Event&) {
         float nameSize = bandH * 0.24f;
         RectF nameRect { wordRect.left, wordRect.bottom + 1.f * adaptedScale, wordRect.left + 320.f * adaptedScale,
                          wordRect.bottom + 1.f * adaptedScale + nameSize * 1.6f };
-        dc.drawText(nameRect, L"G0th1c v1.26", d2d::Color(1.f, 1.f, 1.f, 1.f), FontSelection::PrimaryLight, nameSize,
+        dc.drawText(nameRect, L"G0th1c v1.27", d2d::Color(1.f, 1.f, 1.f, 1.f), FontSelection::PrimaryLight, nameSize,
                     DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, false);
     }
 

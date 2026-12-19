@@ -11,7 +11,6 @@
 #include "client/screen/TextBox.h"
 
 #include "feature/module/ModuleManager.h"
-#include "feature/module/modules/visual/NoRender.h"
 #include "feature/command/CommandManager.h"
 #include "script/PluginManager.h"
 
@@ -281,7 +280,6 @@ DWORD __stdcall startThreadImpl(HINSTANCE dll) {
     Latite::getConfigManager().applyGlobalConfig();
 
     new (mmgrBuf) ModuleManager;
-    g0th1cInstallPackAtStartup();
     new (commandMgrBuf) CommandManager;
     new (scnMgrBuf) ScreenManager(); // needs to be initialized before renderer
 
