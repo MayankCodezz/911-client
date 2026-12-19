@@ -21,11 +21,11 @@ FPSGraph::FPSGraph()
 void FPSGraph::render(DrawUtil& dc, bool isDefault, bool inEditor) {
     float w = std::get<FloatValue>(graphWidth);
     float h = std::get<FloatValue>(graphHeight);
-    float top = std::max(1.f, std::get<FloatValue>(topFps));
+    float top = std::max(1.f, static_cast<float>(std::get<FloatValue>(topFps)));
 
     int fps = Latite::get().getTimings().getFPS();
     samples.push_back(static_cast<float>(fps));
-    size_t cap = static_cast<size_t>(std::max(1.f, std::get<FloatValue>(barCount)));
+    size_t cap = static_cast<size_t>(std::max(1.f, static_cast<float>(std::get<FloatValue>(barCount))));
     while (samples.size() > cap) samples.pop_front();
 
     dc.fillRoundedRectangle({ 0.f, 0.f, w, h }, std::get<ColorValue>(background).getMainColor(), 4.f);
