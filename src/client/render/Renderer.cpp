@@ -8,6 +8,7 @@
 #include "client/event/events/RendererCleanupEvent.h"
 #include "client/event/events/RendererInitEvent.h"
 #include "client/Latite.h"
+#include "client/screen/ScreenManager.h"
 
 namespace {
     const char* commandQueueTypeName(D3D12_COMMAND_LIST_TYPE type) noexcept {

@@ -24,6 +24,7 @@ public:
     }
     std::unique_lock<std::recursive_mutex> lock();
     void render();
+    bool overlayNeeded();
     bool isDX11ByDefault() { return isDX11; }
 
     int64_t mcePerf;
