@@ -151,7 +151,10 @@ void Chat::onRenderLayer(Event& evG) {
     auto* root = ev.getScreenView()->visualTree->rootControl;
     if (!root || root->name != "hud_screen") return;
 
-    bool want = isEnabled() && std::get<BoolValue>(hideVanillaPanel) && !messages.empty();
+    // The vanilla panel stays parked off-screen the whole time our chat is on. It used to be
+    // let back on screen whenever the message list was empty, and every other module that
+    // nudged the same control made it flicker back next to ours.
+    bool want = isEnabled() && std::get<BoolValue>(hideVanillaPanel);
 
     std::vector<SDK::UIControl*> targets;
     bool panelFound = false;
@@ -197,8 +200,11 @@ void Chat::onRenderLayer(Event& evG) {
 
     for (auto* t : targets) {
         if (!t) continue;
-        if (want && t->position.x < 20000.f) t->position.x += 20000.f;
-        if (!want && t->position.x > 20000.f) t->position.x -= 20000.f;
+        // Absolute, never relative: the panel gets one remembered home position and is parked a
+        // fixed distance from it, so two modules touching the same control cannot fight over it.
+        if (t->position.x >= 0.f && t->position.x < 20000.f) chatPanelBaseX = t->position.x;
+        if (chatPanelBaseX > 1e8f) chatPanelBaseX = 0.f;
+        t->position.x = want ? chatPanelBaseX + 20000.f : chatPanelBaseX;
         t->getDescendants([](std::shared_ptr<SDK::UIControl> control) {
             if (control) control->updatePos();
         });

@@ -44,6 +44,7 @@ private:
 	ValueType showBackground = BoolValue(true);
 	ValueType hideVanillaPanel = BoolValue(true);
 	bool vanillaMoved = false;
+	float chatPanelBaseX = 1e9f;
 	bool loggedTree = false;
 	bool hideLogged = false;
     ValueType backgroundColor = ColorValue(0.f, 0.f, 0.f, 0.5f);

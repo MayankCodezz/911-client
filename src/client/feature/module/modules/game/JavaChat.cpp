@@ -6,6 +6,7 @@
 #include "client/event/events/KeyUpdateEvent.h"
 #include "client/event/events/CharEvent.h"
 #include "client/event/events/RenderOverlayEvent.h"
+#include "client/event/events/TickEvent.h"
 #include "mc/common/network/packet/CommandRequestPacket.h"
 #include "mc/common/network/packet/TextPacket.h"
 #include "mc/common/network/MinecraftPackets.h"
@@ -17,6 +18,7 @@ JavaChat::JavaChat()
     listen<KeyUpdateEvent>(static_cast<EventListenerFunc>(&JavaChat::onKey), false, 3);
     listen<CharEvent>(static_cast<EventListenerFunc>(&JavaChat::onChar), false, 3);
     listen<RenderOverlayEvent>(static_cast<EventListenerFunc>(&JavaChat::onRender), true);
+    listen<TickEvent>(static_cast<EventListenerFunc>(&JavaChat::onTick));
 }
 
 void JavaChat::closeBox() {
@@ -52,8 +54,9 @@ void JavaChat::onKey(Event& evG) {
         if (typing) closeBox();
         return;
     }
-    bool uiOpen = ev.inUI() || Latite::getScreenManager().getActiveScreen().has_value();
+
     if (typing) {
+        bool uiOpen = ev.inUI() || Latite::getScreenManager().getActiveScreen().has_value();
         if (uiOpen) {
             closeBox();
             return;
@@ -61,13 +64,22 @@ void JavaChat::onKey(Event& evG) {
         if (!ev.isDown()) return;
         int k = ev.getKey();
         if (k == VK_ESCAPE) {
+            // Close the box and let the game see the same Esc, so Esc always reaches the pause menu.
             closeBox();
-        } else if (k == VK_RETURN) {
+            return;
+        }
+        if (k == VK_RETURN) {
             sendBox();
+            ev.setCancelled(true);
+            return;
         }
         ev.setCancelled(true);
         return;
     }
+
+    // Box closed: this module never swallows a key. Esc in particular has to reach the game.
+    g911Typing.store(false);
+    bool uiOpen = ev.inUI() || Latite::getScreenManager().getActiveScreen().has_value();
     if (uiOpen || !ev.isDown()) return;
     int k = ev.getKey();
     if (k == 'T') {
@@ -83,6 +95,12 @@ void JavaChat::onKey(Event& evG) {
         g911Typing.store(true);
         ev.setCancelled(true);
     }
+}
+
+void JavaChat::onTick(Event& evG) {
+    (void)evG;
+    // Keep the shared "typing" flag honest, so nothing else stays hidden after the box is gone.
+    if (!typing) g911Typing.store(false);
 }
 
 void JavaChat::onChar(Event& evG) {
