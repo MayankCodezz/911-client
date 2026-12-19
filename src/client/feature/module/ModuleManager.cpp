@@ -66,6 +66,9 @@
 #include "modules/hud/HeldItemInfo.h"
 #include "modules/hud/SessionTime.h"
 #include "modules/hud/LagMeter.h"
+#include "modules/hud/DeathCoords.h"
+#include "modules/hud/FPSGraph.h"
+#include "modules/game/CoordCopy.h"
 
 #include "client/event/events/KeyUpdateEvent.h"
 
@@ -96,6 +99,9 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<HeldItemInfo>());
     this->items.push_back(std::make_shared<SessionTime>());
     this->items.push_back(std::make_shared<LagMeter>());
+    this->items.push_back(std::make_shared<DeathCoords>());
+    this->items.push_back(std::make_shared<FPSGraph>());
+    this->items.push_back(std::make_shared<CoordCopy>());
 
     for (auto& mod : items) {
         mod->onInit();

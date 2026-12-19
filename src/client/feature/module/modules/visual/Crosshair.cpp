@@ -10,7 +10,7 @@
 
 namespace {
 	enum Style {
-		CrossGap, CrossSolid, Dot, Circle, CircleDot, TShape, XShape, Square, CrossDot, Diamond, Chevron, Brackets, CrossCircle, Triangle, Star, FourDots, StyleCount
+		CrossGap, CrossSolid, Dot, Circle, CircleDot, TShape, XShape, Square, CrossDot, Diamond, Chevron, Brackets, CrossCircle, Triangle, Star, FourDots, Arrow, Hexagon, DoubleRing, SquareDot, ThreeDots, CornerPlus, StyleCount
 	};
 
 	void drawShape(ID2D1DeviceContext* ctx, ID2D1SolidColorBrush* br, int style, float cx, float cy, float s, float g, float t) {
@@ -77,6 +77,45 @@ namespace {
 			line(cx + a, cy - a, cx + b, cy - b); line(cx - a, cy - a, cx - b, cy - b);
 			break;
 		}
+		case Arrow:
+			line(cx, cy + s, cx, cy - s);
+			line(cx, cy - s, cx - s * 0.6f, cy - s * 0.4f);
+			line(cx, cy - s, cx + s * 0.6f, cy - s * 0.4f);
+			break;
+		case Hexagon: {
+			float hh = s * 0.5f, qq = s * 0.8660254f;
+			line(cx, cy - s, cx + qq, cy - hh);
+			line(cx + qq, cy - hh, cx + qq, cy + hh);
+			line(cx + qq, cy + hh, cx, cy + s);
+			line(cx, cy + s, cx - qq, cy + hh);
+			line(cx - qq, cy + hh, cx - qq, cy - hh);
+			line(cx - qq, cy - hh, cx, cy - s);
+			break;
+		}
+		case DoubleRing:
+			ring(s);
+			ring(s * 0.55f);
+			break;
+		case SquareDot:
+			ctx->DrawRectangle(D2D1::RectF(cx - s, cy - s, cx + s, cy + s), br, t);
+			dot(t * 1.4f);
+			break;
+		case ThreeDots:
+			ctx->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy - g - s * 0.5f), t, t), br);
+			ctx->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), t, t), br);
+			ctx->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy + g + s * 0.5f), t, t), br);
+			break;
+		case CornerPlus:
+			cross(g, true, true, true, true);
+			line(cx - s, cy - s, cx - s * 0.6f, cy - s);
+			line(cx - s, cy - s, cx - s, cy - s * 0.6f);
+			line(cx + s, cy - s, cx + s * 0.6f, cy - s);
+			line(cx + s, cy - s, cx + s, cy - s * 0.6f);
+			line(cx - s, cy + s, cx - s * 0.6f, cy + s);
+			line(cx - s, cy + s, cx - s, cy + s * 0.6f);
+			line(cx + s, cy + s, cx + s * 0.6f, cy + s);
+			line(cx + s, cy + s, cx + s, cy + s * 0.6f);
+			break;
 		case FourDots: {
 			float o = g + s * 0.5f;
 			ctx->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx - o, cy), t, t), br);
@@ -92,7 +131,7 @@ namespace {
 Crosshair::Crosshair()
     : Module("Crosshair", L"Custom Crosshair", L"Draws a custom crosshair at the screen center.", HUD, nokeybind) {
     const wchar_t* names[] = { L"Cross (gap)", L"Cross (solid)", L"Dot", L"Circle", L"Circle + dot", L"T shape", L"X shape",
-        L"Square", L"Cross + dot", L"Diamond", L"Chevron", L"Corner brackets", L"Cross + circle", L"Triangle", L"Star", L"Four dots" };
+        L"Square", L"Cross + dot", L"Diamond", L"Chevron", L"Corner brackets", L"Cross + circle", L"Triangle", L"Star", L"Four dots", L"Arrow", L"Hexagon", L"Double ring", L"Square + dot", L"Three dots", L"Corner plus" };
     for (int i = 0; i < StyleCount; i++) styleData.addEntry(EnumEntry { i, std::wstring(names[i]) });
 
     addEnumSetting("style", L"Style", L"Crosshair shape", styleData);
