@@ -27,6 +27,15 @@ private:
         int duplicate = 1;
         float animation = 0.f;
 
+        // Wrapping a line means one text measurement per character. Doing that every frame for
+        // every message was hundreds of text layouts a frame, so the result is kept here and only
+        // rebuilt when the message or the chat width changes.
+        std::wstring wrapped;
+        float wrappedHeight = 0.f;
+        float wrappedFor = -1.f;
+        float wrappedSize = -1.f;
+        int wrappedDuplicate = -1;
+
         ChatMessage(std::string content)
             : content(std::move(content)) {
             timeCreated = std::chrono::system_clock::now();
@@ -62,3 +71,4 @@ private:
     SDK::UIControl* chatStack = nullptr;
 
 };
+

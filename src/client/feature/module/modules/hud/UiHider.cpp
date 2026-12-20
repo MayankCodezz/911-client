@@ -37,6 +37,11 @@ void UiHider::onRenderLayer(Event& evG) {
 	auto* root = ev.getScreenView()->visualTree->rootControl;
 	if (!root || root->name != "hud_screen") return;
 
+	// Two control searches per frame was the whole cost of this module. Once a control is parked it
+	// stays parked, so the searches run every 20th frame instead.
+	static int searchTick = 0;
+	if (++searchTick % 20 != 0) return;
+
 	bool on = isEnabled();
 	apply(root, "sidebar", on && std::get<BoolValue>(hideScoreboard), scoreboardMoved);
 	apply(root, "item_text", on && std::get<BoolValue>(hideItemName), itemNameMoved);
@@ -45,3 +50,4 @@ void UiHider::onRenderLayer(Event& evG) {
 void UiHider::onDisable() {
 	// Controls are restored on the next HUD frame (apply() runs with hide = false).
 }
+

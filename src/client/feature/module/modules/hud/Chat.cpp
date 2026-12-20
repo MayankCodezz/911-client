@@ -108,16 +108,25 @@ void Chat::render(DrawUtil& ctx, bool isDefault, bool inEditor) {
             content += " \xC2\xA7\x37[" + std::to_string(msg.duplicate) + "]";
         }
 
-        std::wstring text = textWrap(ctx, util::StrToWStr(content), textSize, windowWidth);
-        auto tSize = ctx.getTextSize(text, Renderer::FontSelection::PrimaryRegular, textSize);
+        // Wrap once per message (or when the width or the duplicate counter changes), not every
+        // frame. textWrap measures the line character by character, which is the expensive part.
+        if (msg.wrappedFor != windowWidth || msg.wrappedSize != textSize || msg.wrappedDuplicate != msg.duplicate) {
+            msg.wrapped = textWrap(ctx, util::StrToWStr(content), textSize, windowWidth);
+            msg.wrappedHeight = ctx.getTextSize(msg.wrapped, Renderer::FontSelection::PrimaryRegular, textSize).y;
+            msg.wrappedFor = windowWidth;
+            msg.wrappedSize = textSize;
+            msg.wrappedDuplicate = msg.duplicate;
+        }
+        std::wstring const& text = msg.wrapped;
+        const float textHeight = msg.wrappedHeight;
 
-        d2d::Rect tRect = { 0, y - tSize.y, windowWidth, y };
+        d2d::Rect tRect = { 0, y - textHeight, windowWidth, y };
 
 		if (drawBackground) ctx.fillRectangle(tRect, bgCol.asAlpha(msg.animation * bgCol.a));
 
-        tRect = { (1.f - msg.animation) * -windowWidth, y - tSize.y, windowWidth * (msg.animation), y };
+        tRect = { (1.f - msg.animation) * -windowWidth, y - textHeight, windowWidth * (msg.animation), y };
 
-        y -= tSize.y;
+        y -= textHeight;
 
         /*we will cache the message in d2d. it's more worth it*/
         ctx.drawText(tRect, text, fgCol.asAlpha(msg.animation * fgCol.a), Renderer::FontSelection::PrimaryRegular,
@@ -150,6 +159,11 @@ void Chat::onRenderLayer(Event& evG) {
     auto& ev = reinterpret_cast<RenderLayerEvent&>(evG);
     auto* root = ev.getScreenView()->visualTree->rootControl;
     if (!root || root->name != "hud_screen") return;
+
+    // The panel stays where it was parked, so the search and the updatePos walk only run every
+    // few frames instead of every frame.
+    static int panelTick = 0;
+    if (++panelTick % 15 != 0) return;
 
     // The vanilla panel stays parked off-screen the whole time our chat is on. It used to be
     // let back on screen whenever the message list was empty, and every other module that
@@ -257,3 +271,4 @@ void Chat::addMessage(std::string const& message) {
 
     messages.emplace(messages.begin(), message);
 }
+
