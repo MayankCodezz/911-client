@@ -56,7 +56,6 @@
 #include "modules/hud/CustomCoordinates.h"
 #include "modules/hud/WAILA.h"
 #include "modules/hud/DirectionHud.h"
-#include "modules/hud/DeathCoords.h"
 #include "modules/hud/FPSGraph.h"
 #include "modules/game/CoordCopy.h"
 
@@ -79,7 +78,6 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<Keystrokes>());
     this->items.push_back(std::make_shared<ArmorHUD>());
     this->items.push_back(std::make_shared<ReachDisplay>());
-    this->items.push_back(std::make_shared<DeathCoords>());
     this->items.push_back(std::make_shared<FPSGraph>());
     this->items.push_back(std::make_shared<CoordCopy>());
 

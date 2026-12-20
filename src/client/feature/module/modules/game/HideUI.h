@@ -9,6 +9,7 @@ public:
     ~HideUI() override = default;
 
     void onPacketReceive(Event& evG);
+    void onRenderLayer(Event& evG);
     void afterLoadConfig() override;
 
 private:
