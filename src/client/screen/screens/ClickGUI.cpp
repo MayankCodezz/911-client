@@ -282,7 +282,7 @@ void ClickGUI::onRender(Event&) {
         float nameSize = bandH * 0.24f;
         RectF nameRect { wordRect.left, wordRect.bottom + 1.f * adaptedScale, wordRect.left + 320.f * adaptedScale,
                          wordRect.bottom + 1.f * adaptedScale + nameSize * 1.6f };
-        dc.drawText(nameRect, L"G0th1c v1.29", d2d::Color(1.f, 1.f, 1.f, 1.f), FontSelection::PrimaryLight, nameSize,
+        dc.drawText(nameRect, L"G0th1c v1.30", d2d::Color(1.f, 1.f, 1.f, 1.f), FontSelection::PrimaryLight, nameSize,
                     DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, false);
     }
 
@@ -797,7 +797,9 @@ void ClickGUI::onRender(Event&) {
                     dc.ctx->PushAxisAlignedClip(clipRect.get(), D2D1_ANTIALIAS_MODE_ALIASED);
                 }
 
-                dc.fillRoundedRectangle(modRectActual, d2d::Color::RGB(0x44, 0x44, 0x44).asAlpha(0.22f),
+                // Opaque row background: the artwork behind the panel used to show through the rows,
+                // so the watermark and the cross read as if they were drawn on top of the list.
+                dc.fillRoundedRectangle(modRectActual, d2d::Color::RGB(0x12, 0x12, 0x12).asAlpha(0.94f),
                                         .22f * modHeight);
                 dc.drawRoundedRectangle(modRectActual, accentColor.asAlpha(1.f * mod.lerpToggle), .22f * modHeight, 1.f,
                                         DrawUtil::OutlinePosition::Inside);

@@ -111,6 +111,18 @@ public:
         state->listener = nullptr;
     }
 
+    // Cheap query for the hot hooks: when nothing listens to an event, the hook can skip building
+    // it at all, which is the difference between an allocation per entity per frame and none.
+    [[nodiscard]] bool hasListeners(uint32_t hash) {
+        std::shared_lock lock { mutex };
+        for (auto const& registration : listeners) {
+            if (registration.hash == hash) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Substitute for Latite::getEventing
     [[nodiscard]] static Eventing& get();
 

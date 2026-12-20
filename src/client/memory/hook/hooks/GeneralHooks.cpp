@@ -43,8 +43,10 @@ namespace {
 }
 
 void GenericHooks::MultiPlayerLevel__subTick(SDK::Level* level) {
-    TickEvent ev(level);
-    Latite::getEventing().dispatch(ev);
+    if (Eventing::get().hasListeners(TickEvent::hash)) {
+        TickEvent ev(level);
+        Latite::getEventing().dispatch(ev);
+    }
     Latite::getClientMessageQueue().doPrint(100);
 
     PluginManager::Event sEv { L"world-tick", {}, false };
@@ -304,7 +306,8 @@ void* GenericHooks::Level_startLeaveGame(SDK::Level* obj) {
 void* GenericHooks::ActorRenderDispatcher_render(void* obj, SDK::BaseActorRenderContext* barc, SDK::Actor* entity,
                                                  Vec3& cameraTargetPos, Vec3 const& pos, const Vec2& rot,
                                                  bool affectedByLighting) {
-    if (entity) {
+    // Runs for every entity every frame, so it only builds the event when something listens.
+    if (entity && Eventing::get().hasListeners(AfterRenderEntityEvent::hash)) {
         AfterRenderEntityEvent ev { entity, cameraTargetPos };
         Eventing::get().dispatch(ev);
     }
@@ -339,6 +342,10 @@ void* GenericHooks::hkRenderGuiItemNew(void* obj, SDK::BaseActorRenderContext* b
 
 float GenericHooks::hkGetTimeOfDay(SDK::Dimension* obj, int time, float a) {
     auto o = GetTimeOfDayHook->oFunc<decltype(&hkGetTimeOfDay)>()(obj, time, a);
+    if (!Eventing::get().hasListeners(GetTimeEvent::hash)) {
+        return o;
+    }
+
     GetTimeEvent ev { o };
     Eventing::get().dispatch(ev);
 
@@ -346,11 +353,13 @@ float GenericHooks::hkGetTimeOfDay(SDK::Dimension* obj, int time, float a) {
 }
 
 void GenericHooks::hkDimensionTick(SDK::Dimension* obj) {
-    WeatherEvent ev {};
-    Eventing::get().dispatch(ev);
+    if (Eventing::get().hasListeners(WeatherEvent::hash)) {
+        WeatherEvent ev {};
+        Eventing::get().dispatch(ev);
 
-    if (!ev.shouldShowWeather()) {
-        obj->weather->data = SDK::Weather::WeatherData {};
+        if (!ev.shouldShowWeather()) {
+            obj->weather->data = SDK::Weather::WeatherData {};
+        }
     }
 
     DimensionHook->oFunc<decltype(&hkDimensionTick)>()(obj);
@@ -359,8 +368,10 @@ void GenericHooks::hkDimensionTick(SDK::Dimension* obj) {
 Color* GenericHooks::hkGetFogColor(SDK::Dimension* obj, Color* out, SDK::Actor* ent, float f) {
     FogColorHook->oFunc<decltype(&hkGetFogColor)>()(obj, out, ent, f);
 
-    FogColorEvent ev { out };
-    Eventing::get().dispatch(ev);
+    if (Eventing::get().hasListeners(FogColorEvent::hash)) {
+        FogColorEvent ev { out };
+        Eventing::get().dispatch(ev);
+    }
 
     return out;
 }
@@ -378,6 +389,11 @@ SDK::GuiMessage& GenericHooks::hkAddMessage(void* obj, SDK::GuiMessage& msg) {
 }
 
 void GenericHooks::hkUpdatePlayer(SDK::CameraComponent* obj, void* a, void* b) {
+    if (!Eventing::get().hasListeners(UpdatePlayerCameraEvent::hash)) {
+        UpdatePlayerHook->oFunc<decltype(&hkUpdatePlayer)>()(obj, a, b);
+        return;
+    }
+
     UpdatePlayerCameraEvent ev {};
     Eventing::get().dispatch(ev);
 
@@ -424,6 +440,14 @@ void GenericHooks::hkGrabCursor(SDK::ClientInstance* obj) {
 
 void GenericHooks::hkBaseActorRenderer_renderText(void* screenContext, void* viewData, std::string* tagData, void* font,
                                                   void* mesh) {
+    // Runs for every nametag every frame. Without a listener there is nothing to change, so the
+    // two string copies per nametag are skipped entirely.
+    if (!Eventing::get().hasListeners(RenderNameTagEvent::hash)) {
+        BaseActorRenderer_renderTextHook->oFunc<decltype(&hkBaseActorRenderer_renderText)>()(
+            screenContext, viewData, tagData, font, mesh);
+        return;
+    }
+
     const auto old = *tagData;
     std::string buf = *tagData;
     RenderNameTagEvent ev { &buf };
@@ -515,3 +539,4 @@ GenericHooks::GenericHooks()
     ForwardSoundSubtitleHook = addHook(Signatures::ClientInstanceScreenModel_forwardSoundSubtitle.result,
                                        hkForwardSoundSubtitle, "ClientInstanceScreenModel::forwardSoundSubtitle");
 }
+
