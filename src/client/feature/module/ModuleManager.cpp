@@ -27,7 +27,6 @@
 
 #include "modules/visual/Fullbright.h"
 #include "modules/visual/Crosshair.h"
-#include "modules/hud/MotionBlur.h"
 #include "modules/game/JavaChat.h"
 #include "modules/game/BlackSky.h"
 #include "modules/game/FastTyping.h"
@@ -70,7 +69,6 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<Screenshot>());
     this->items.push_back(std::make_shared<Chat>());
     this->items.push_back(std::make_shared<Crosshair>());
-    this->items.push_back(std::make_shared<MotionBlur>());
     this->items.push_back(std::make_shared<JavaChat>());
     this->items.push_back(std::make_shared<BlackSky>());
     this->items.push_back(std::make_shared<FastTyping>());
