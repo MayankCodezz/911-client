@@ -148,12 +148,10 @@ target_compile_options(Latite PRIVATE
         /GR-
         /W4
         /Gy
-        $<$<CONFIG:Release>:/GL>
 )
 
 target_link_options(Latite PRIVATE
         $<$<CONFIG:Release>:/INCREMENTAL:NO>
-        $<$<CONFIG:Release>:/LTCG>
         $<$<CONFIG:Release>:/OPT:REF>
         $<$<CONFIG:Release>:/OPT:ICF>
 
