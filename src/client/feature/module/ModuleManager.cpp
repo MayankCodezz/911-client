@@ -37,6 +37,7 @@
 #include "modules/visual/BlockOutline.h"
 
 #include "modules/hud/FPSCounter.h"
+#include "modules/hud/FrameTime.h"
 #include "modules/hud/CPSCounter.h"
 #include "modules/hud/ServerDisplay.h"
 #include "modules/hud/BowIndicator.h"
@@ -73,6 +74,7 @@ ModuleManager::ModuleManager() {
     this->items.push_back(std::make_shared<BlackSky>());
     this->items.push_back(std::make_shared<FastTyping>());
     this->items.push_back(std::make_shared<FPSCounter>());
+    this->items.push_back(std::make_shared<FrameTime>());
     this->items.push_back(std::make_shared<CPSCounter>());
     this->items.push_back(std::make_shared<ToggleSprintSneak>());
     this->items.push_back(std::make_shared<Keystrokes>());

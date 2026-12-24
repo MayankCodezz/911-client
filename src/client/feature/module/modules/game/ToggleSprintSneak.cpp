@@ -7,7 +7,7 @@
 
 ToggleSprintSneak::ToggleSprintSneak()
     : TextModule("ToggleSprintSneak", LocalizeString::get("client.textmodule.toggleSprintSneak.name"),
-                 LocalizeString::get("client.textmodule.toggleSprintSneak.desc"), GAMEHUD, 400.f, 0, true) {
+                 LocalizeString::get("client.textmodule.toggleSprintSneak.desc"), GAMEHUD, 400.f, 0x75, true) {
     listen<TickEvent>(static_cast<EventListenerFunc>(&ToggleSprintSneak::onTick));
     listen<BeforeMoveEvent>(static_cast<EventListenerFunc>(&ToggleSprintSneak::beforeMove));
     listen<AfterMoveEvent>(static_cast<EventListenerFunc>(&ToggleSprintSneak::afterMove));
