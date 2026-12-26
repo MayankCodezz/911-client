@@ -1,0 +1,69 @@
+name: pack
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode dll
+        shell: bash
+        run: |
+          mkdir -p out
+          base64 -d dist/Latite.dll.b64 > out/Latite.dll
+          sha256sum out/Latite.dll
+      - name: Pack launcher
+        shell: pwsh
+        run: |
+          Copy-Item launcher/base.exe out/G0th1c.exe
+          $dll = (Resolve-Path "out/Latite.dll").Path
+          Add-Type -TypeDefinition @"
+          using System;
+          using System.Runtime.InteropServices;
+          using System.Collections.Generic;
+          public class RU {
+            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern IntPtr BeginUpdateResource(string f, bool del);
+            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool UpdateResource(IntPtr h, IntPtr type, string name, ushort lang, byte[] data, uint cb);
+            [DllImport("kernel32.dll", SetLastError=true)] public static extern bool EndUpdateResource(IntPtr h, bool discard);
+            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibraryEx(string f, IntPtr h, uint fl);
+            [DllImport("kernel32.dll", SetLastError=true)] public static extern bool FreeLibrary(IntPtr h);
+            public delegate bool EnumLangProc(IntPtr m, IntPtr t, IntPtr n, ushort l, IntPtr p);
+            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool EnumResourceLanguagesW(IntPtr m, IntPtr t, string n, EnumLangProc cb, IntPtr p);
+            public static List<ushort> Langs(string f) {
+              var r = new List<ushort>();
+              IntPtr m = LoadLibraryEx(f, IntPtr.Zero, 2);
+              EnumResourceLanguagesW(m, (IntPtr)10, "DLL911", (a,b,c,l,p) => { r.Add(l); return true; }, IntPtr.Zero);
+              FreeLibrary(m);
+              return r;
+            }
+          }
+          "@
+          $langs = [RU]::Langs((Resolve-Path "out/G0th1c.exe").Path)
+          Write-Host "base DLL911 languages: $langs"
+          $lang = if ($langs.Count -gt 0) { [uint16]$langs[0] } else { [uint16]1033 }
+          $bytes = [IO.File]::ReadAllBytes($dll)
+          $h = [RU]::BeginUpdateResource((Resolve-Path "out/G0th1c.exe").Path, $false)
+          if ($h -eq [IntPtr]::Zero) { throw "BeginUpdateResource failed" }
+          if (-not [RU]::UpdateResource($h, [IntPtr]10, "DLL911", $lang, $bytes, [uint32]$bytes.Length)) { throw "UpdateResource failed" }
+          if (-not [RU]::EndUpdateResource($h, $false)) { throw "EndUpdateResource failed" }
+          Write-Host "post-pack languages: $([RU]::Langs((Resolve-Path "out/G0th1c.exe").Path))"
+          python -c "import hashlib; e=open('out/G0th1c.exe','rb').read(); d=open('out/Latite.dll','rb').read(); print('exe',len(e),hashlib.sha256(e).hexdigest()); print('embedded dll count',e.count(d))"
+      - name: Stage exe as text
+        shell: bash
+        run: |
+          base64 -w0 out/G0th1c.exe > dist/G0th1c.exe.b64
+          sha256sum out/G0th1c.exe | tee dist/G0th1c.sha256.txt
+          ls -l dist
+      - name: Commit exe as base64
+        shell: bash
+        run: |
+          git config user.name "g0th1c build"
+          git config user.email "build@users.noreply.github.com"
+          git add -f dist/G0th1c.exe.b64 dist/G0th1c.sha256.txt
+          git commit -m "pack: G0th1c.exe with fog dll (base64)" || echo "nothing to commit"
+          git push || echo "push skipped"
