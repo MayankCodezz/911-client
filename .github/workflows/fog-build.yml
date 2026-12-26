@@ -1,0 +1,56 @@
+name: fog-build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: seanmiddleditch/gha-setup-ninja@v3
+      - name: Configure
+        run: |
+          $env:CC = "cl.exe"
+          $env:CXX = "cl.exe"
+          cmake -B cmake-build-release -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=cl.exe `
+            -DCMAKE_CXX_COMPILER=cl.exe
+      - name: Build
+        run: cmake --build cmake-build-release
+      - name: Verify dll
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          p='cmake-build-release/Latite.dll'
+          d=open(p,'rb').read()
+          print('dll size',len(d),'sha256',hashlib.sha256(d).hexdigest())
+          for k in ['No Fog','NoFog','setupFog']:
+              print(k,'utf16',d.count(k.encode('utf-16-le')),'ascii',d.count(k.encode()))
+          PY
+      - name: Stage dll as text
+        shell: bash
+        run: |
+          mkdir -p dist
+          base64 -w0 cmake-build-release/Latite.dll > dist/Latite.dll.b64
+          sha256sum cmake-build-release/Latite.dll | tee dist/sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Latite-dll
+          path: cmake-build-release/Latite.dll
+      - name: Commit dll as base64
+        shell: bash
+        run: |
+          git config user.name "g0th1c build"
+          git config user.email "build@users.noreply.github.com"
+          git add -f dist/Latite.dll.b64 dist/sha256.txt
+          git commit -m "build: fog Latite.dll (base64)" || echo "nothing to commit"
+          git push || echo "push skipped"
