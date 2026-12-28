@@ -4,6 +4,7 @@
 
 #include "hooks/GeneralHooks.h"
 #include "hooks/LevelRendererHooks.h"
+#include "hooks/FogHooks.h"
 #include "hooks/OptionHooks.h"
 #include "hooks/DXHooks.h"
 #include "hooks/MinecraftGameHooks.h"
@@ -15,7 +16,7 @@
 
 class LatiteHooks final : public StaticManager<HookGroup, GenericHooks, LevelRendererHooks, OptionHooks, DXHooks,
                                                PlayerHooks, MinecraftGameHooks, RenderControllerHooks, ScreenViewHooks,
-                                               PacketHooks, CustomSkinPickerHooks> {
+                                               PacketHooks, CustomSkinPickerHooks, FogHooks> {
 public:
     LatiteHooks();
     ~LatiteHooks();
