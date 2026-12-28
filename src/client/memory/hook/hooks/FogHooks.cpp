@@ -14,27 +14,26 @@
 //   vtable RVA 0x0E8DE6B0 slot 19; the only caller is preRenderUpdate.
 // setupFog rebuilds the distance fog from the camera's render distance every
 // frame (fog end == render distance, fog start == 0.75 * end), so the values
-// written here are relative to that render distance and nothing else in the
-// camera is touched: no view area, no chunk distance, no engine calls.
+// written here are relative to that render distance.
+//
+// Frame cost while the toggle is on: two float loads, one multiply, four float
+// stores, one compare. No calls, no allocation, no locks, no strings, no file
+// work, nothing resolved per frame. When the toggle is off the hook returns
+// after one relaxed atomic load.
 namespace {
     constexpr uintptr_t kSetupFogRva = 0x046AAB50;
 
     // member offsets, this-relative, taken from the function's own code
     constexpr uintptr_t kCurStart   = 0x43C;  // mCurrentDistanceFog.mStart
     constexpr uintptr_t kCurEnd     = 0x440;  // mCurrentDistanceFog.mEnd
-    constexpr uintptr_t kCurType    = 0x444;  // mCurrentDistanceFog.mType
     constexpr uintptr_t kLastStart  = 0x458;  // mLastTargetDistanceFog.mStart
     constexpr uintptr_t kLastEnd    = 0x45C;  // mLastTargetDistanceFog.mEnd
-    constexpr uintptr_t kTransition = 0x5C0;  // mTransitionFogTime
-    constexpr uintptr_t kInTransit  = 0x5C4;  // mInTransitionFog
-    constexpr uintptr_t kViewArea   = 0x5D8;  // mViewAreaDistance, int, blocks
     constexpr uintptr_t kRenderDist = 0x5E0;  // mRenderDistance, float, blocks
-    constexpr uintptr_t kLastFogEnd = 0x9C4;  // mLastFogEnd
 
     // The renderer normalises fog start/end by the render distance before it
-    // uploads them, so a huge constant is outside the range that math expects.
-    // These keep the fog well past the world edge at any render distance while
-    // staying inside it: normalised end == 2000.
+    // uploads them, so a huge constant sits outside the range that math
+    // expects. Relative values stay inside it at any render distance while
+    // putting the fog well past the world edge.
     constexpr float kFogEndFactor   = 2000.0f;
     constexpr float kFogStartFactor = 1000.0f;
 
@@ -49,11 +48,10 @@ namespace {
     std::shared_ptr<Hook> setupFogHook;
     std::atomic<bool>     gFogDisabled { false };
     std::atomic<bool>     gHookActive  { false };
-    std::atomic<bool>     gLoggedGate  { false };
-    std::uint32_t         gLastLogTick = 0;
 
     void logLine(std::string const& line) {
-        // %APPDATA%\Latite\Logs\fog.log, appended, never throws
+        // %APPDATA%\Latite\Logs\fog.log, appended, never throws.
+        // Called on install and on a toggle change only, never per frame.
         char* appdata = nullptr;
         std::size_t len = 0;
         if (_dupenv_s(&appdata, &len, "APPDATA") != 0 || !appdata) return;
@@ -69,12 +67,6 @@ namespace {
     std::string hex(std::uintptr_t v) {
         char buf[32];
         sprintf_s(buf, "0x%llX", static_cast<unsigned long long>(v));
-        return buf;
-    }
-
-    std::string num(float v) {
-        char buf[40];
-        sprintf_s(buf, "%.3f", v);
         return buf;
     }
 
@@ -104,51 +96,6 @@ namespace {
 
         return std::memcmp(reinterpret_cast<void*>(addr), kSig, sizeof(kSig)) == 0;
     }
-
-    // A live camera's fog fields are finite and its render distance is sane.
-    // Anything else means we are not looking at what we validated, so we
-    // refuse to write instead of corrupting memory.
-    bool plausible(std::uint8_t* obj, float* rd, float* curEnd) {
-        float end  = *reinterpret_cast<float*>(obj + kCurEnd);
-        float dist = *reinterpret_cast<float*>(obj + kRenderDist);
-        *rd = dist;
-        *curEnd = end;
-        if (!(end >= 0.0f) || end > 1.0e7f) return false;
-        if (!(dist > 0.0f) || dist > 4096.0f) return false;
-        return true;
-    }
-
-    void writeFog(std::uint8_t* obj, float rd) {
-        float end   = rd * kFogEndFactor;
-        float start = rd * kFogStartFactor;
-        if (!(end > 0.0f)) return;
-
-        *reinterpret_cast<float*>(obj + kCurStart)   = start;
-        *reinterpret_cast<float*>(obj + kCurEnd)     = end;
-        *reinterpret_cast<float*>(obj + kLastStart)  = start;
-        *reinterpret_cast<float*>(obj + kLastEnd)    = end;
-        *reinterpret_cast<float*>(obj + kLastFogEnd) = end;
-    }
-
-    // One line every 5s while the toggle is on, so a log says exactly what the
-    // camera held if the fog ever misbehaves again.
-    void logState(std::uint8_t* obj, float rd, float curEnd) {
-        std::uint32_t now = GetTickCount();
-        if (now - gLastLogTick < 5000) return;
-        gLastLogTick = now;
-
-        int   type      = *reinterpret_cast<int*>(obj + kCurType);
-        float start     = *reinterpret_cast<float*>(obj + kCurStart);
-        float lastEnd   = *reinterpret_cast<float*>(obj + kLastEnd);
-        float tTime     = *reinterpret_cast<float*>(obj + kTransition);
-        unsigned char inT = *reinterpret_cast<unsigned char*>(obj + kInTransit);
-        int   area      = *reinterpret_cast<int*>(obj + kViewArea);
-
-        logLine("[fog] rd=" + num(rd) + " area=" + std::to_string(area) +
-                " cur=" + num(start) + "/" + num(curEnd) +
-                " last=" + num(lastEnd) +
-                " type=" + std::to_string(type) + " trans=" + std::to_string((int)inT) + "/" + num(tTime));
-    }
 }
 
 void __fastcall FogHooks::LevelRendererCamera_setupFog(void* self, SDK::ScreenContext* scn, float skyIntensityOverride) {
@@ -159,16 +106,16 @@ void __fastcall FogHooks::LevelRendererCamera_setupFog(void* self, SDK::ScreenCo
     auto* obj = static_cast<std::uint8_t*>(self);
     if (!obj) return;
 
-    float rd = 0.0f;
-    float curEnd = 0.0f;
-    if (!plausible(obj, &rd, &curEnd)) {
-        if (!gLoggedGate.exchange(true))
-            logLine("[fog] state check failed, rd=" + num(rd) + " end=" + num(curEnd) + ", write skipped");
-        return;
-    }
+    float rd  = *reinterpret_cast<float*>(obj + kRenderDist);
+    float end = rd * kFogEndFactor;
+    // A live camera's render distance is positive and finite; anything else
+    // means we are not looking at what we validated, so do not write.
+    if (!(end > 0.0f) || end > 1.0e9f) return;
 
-    writeFog(obj, rd);
-    logState(obj, rd, curEnd);
+    *reinterpret_cast<float*>(obj + kCurStart)  = rd * kFogStartFactor;
+    *reinterpret_cast<float*>(obj + kCurEnd)    = end;
+    *reinterpret_cast<float*>(obj + kLastStart) = rd * kFogStartFactor;
+    *reinterpret_cast<float*>(obj + kLastEnd)   = end;
 }
 
 FogHooks::FogHooks() {
@@ -195,7 +142,6 @@ FogHooks::FogHooks() {
 
 void FogHooks::setFogDisabled(bool disabled) {
     gFogDisabled.store(disabled, std::memory_order_relaxed);
-    gLastLogTick = 0;
     logLine(std::string("[fog] toggle ") + (disabled ? "on" : "off"));
 }
 
