@@ -40,9 +40,9 @@ namespace {
     constexpr float kFogEndFactor   = 2000.0f;
     constexpr float kFogStartFactor = 1000.0f;
 
-    // Toggle on (fog hidden) keeps the world visible: 5 chunks.
+    // Toggle on (fog hidden) keeps the world visible: 4 chunks.
     // Toggle off (fog back) is his fps setting: 1 chunk.
-    constexpr int kChunksFogOn  = 5;
+    constexpr int kChunksFogOn  = 4;
     constexpr int kChunksFogOff = 1;
     constexpr int kBlocksPerChunk = 16;
 
