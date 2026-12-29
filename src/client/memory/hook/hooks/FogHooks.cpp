@@ -30,6 +30,9 @@ namespace {
     constexpr uintptr_t kLastStart  = 0x458;  // mLastTargetDistanceFog.mStart
     constexpr uintptr_t kLastEnd    = 0x45C;  // mLastTargetDistanceFog.mEnd
     constexpr uintptr_t kViewArea   = 0x5D8;  // mViewAreaDistance, int, blocks
+    constexpr uintptr_t kTransTime  = 0x5C0;  // mTransitionFogTime
+    constexpr uintptr_t kInTransit  = 0x5C4;  // mInTransitionFog
+    constexpr uintptr_t kLastFogEnd = 0x9C4;  // mLastFogEnd
     constexpr uintptr_t kRenderDist = 0x5E0;  // mRenderDistance, float, blocks
 
     // The renderer divides fog start/end by the render distance before it
@@ -147,16 +150,21 @@ void __fastcall FogHooks::LevelRendererCamera_setupFog(void* self, SDK::ScreenCo
 
             if (cur != want) applyChunkDistance(obj, want);
 
+            // Whatever the engine was blending towards, drop it: both
+            // directions have to land on the toggle frame, not ease in.
+            *reinterpret_cast<unsigned char*>(obj + kInTransit) = 0;
+            *reinterpret_cast<float*>(obj + kTransTime) = 0.0f;
+
             if (!off) {
-                // leaving fog-hidden: clear the far values we wrote so the
-                // engine's own fog comes straight back instead of blending
-                // down from them
+                // leaving fog-hidden: put the engine's own fog values back so
+                // it returns on this frame instead of blending down from ours
                 float rd = *reinterpret_cast<float*>(obj + kRenderDist);
                 if (rd > 0.0f && rd < 4096.0f) {
-                    *reinterpret_cast<float*>(obj + kCurStart)  = rd * 0.75f;
-                    *reinterpret_cast<float*>(obj + kCurEnd)    = rd;
-                    *reinterpret_cast<float*>(obj + kLastStart) = rd * 0.75f;
-                    *reinterpret_cast<float*>(obj + kLastEnd)   = rd;
+                    *reinterpret_cast<float*>(obj + kCurStart)   = rd * 0.75f;
+                    *reinterpret_cast<float*>(obj + kCurEnd)     = rd;
+                    *reinterpret_cast<float*>(obj + kLastStart)  = rd * 0.75f;
+                    *reinterpret_cast<float*>(obj + kLastEnd)    = rd;
+                    *reinterpret_cast<float*>(obj + kLastFogEnd) = rd;
                 }
             }
         }
@@ -168,10 +176,11 @@ void __fastcall FogHooks::LevelRendererCamera_setupFog(void* self, SDK::ScreenCo
     float end = rd * kFogEndFactor;
     if (!(end > 0.0f) || end > 1.0e9f) return;
 
-    *reinterpret_cast<float*>(obj + kCurStart)  = rd * kFogStartFactor;
-    *reinterpret_cast<float*>(obj + kCurEnd)    = end;
-    *reinterpret_cast<float*>(obj + kLastStart) = rd * kFogStartFactor;
-    *reinterpret_cast<float*>(obj + kLastEnd)   = end;
+    *reinterpret_cast<float*>(obj + kCurStart)   = rd * kFogStartFactor;
+    *reinterpret_cast<float*>(obj + kCurEnd)     = end;
+    *reinterpret_cast<float*>(obj + kLastStart)  = rd * kFogStartFactor;
+    *reinterpret_cast<float*>(obj + kLastEnd)    = end;
+    *reinterpret_cast<float*>(obj + kLastFogEnd) = end;
 }
 
 FogHooks::FogHooks() {
