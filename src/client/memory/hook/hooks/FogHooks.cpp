@@ -40,10 +40,10 @@ namespace {
     constexpr float kFogEndFactor   = 2000.0f;
     constexpr float kFogStartFactor = 1000.0f;
 
-    // Toggle on (fog hidden) keeps the world visible: 4 chunks.
-    // Toggle off (fog back) is his fps setting: 1 chunk.
-    constexpr int kChunksFogOn  = 4;
-    constexpr int kChunksFogOff = 1;
+    // F7 / No Fog ON, fog hidden: 1 chunk, his fps setting.
+    // F7 off, fog visible: 4 chunks.
+    constexpr int kChunksFogHidden  = 1;
+    constexpr int kChunksFogVisible = 4;
     constexpr int kBlocksPerChunk = 16;
 
     // first 64 bytes of setupFog; unique in .text
@@ -132,7 +132,7 @@ void __fastcall FogHooks::LevelRendererCamera_setupFog(void* self, SDK::ScreenCo
 
     bool off = gFogDisabled.load(std::memory_order_relaxed);
     int  state = off ? 1 : 0;
-    int  want = (off ? kChunksFogOn : kChunksFogOff) * kBlocksPerChunk;
+    int  want = (off ? kChunksFogHidden : kChunksFogVisible) * kBlocksPerChunk;
 
     int cur = *reinterpret_cast<int*>(obj + kViewArea);
     bool changed = (gApplied.load(std::memory_order_relaxed) != state);
