@@ -46,10 +46,6 @@ namespace {
     constexpr int kChunksFogOff = 1;
     constexpr int kBlocksPerChunk = 16;
 
-    // If the engine re-syncs the distance from its own chunk radius, put ours
-    // back, but never more than once every two seconds.
-    constexpr std::uint32_t kReapplyMs = 2000;
-
     // first 64 bytes of setupFog; unique in .text
     constexpr std::uint8_t kSig[64] = {
         0x55, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0xb0, 0x00, 0x00, 0x00, 0x48, 0x8d, 0xac,
@@ -63,8 +59,7 @@ namespace {
     std::atomic<bool>     gHookActive  { false };
     std::atomic<int>      gApplied     { -1 };   // -1 none, 0 fog visible, 1 fog hidden
 
-    std::uintptr_t gBase      = 0;
-    std::uint32_t  gLastApply = 0;
+    std::uintptr_t gBase = 0;
 
     void logLine(std::string const& line) {
         // %APPDATA%\Latite\Logs\fog.log, appended, never throws.
@@ -142,30 +137,28 @@ void __fastcall FogHooks::LevelRendererCamera_setupFog(void* self, SDK::ScreenCo
     int cur = *reinterpret_cast<int*>(obj + kViewArea);
     bool changed = (gApplied.load(std::memory_order_relaxed) != state);
 
-    if (changed || cur != want) {
-        std::uint32_t now = GetTickCount();
-        if (changed || now - gLastApply >= kReapplyMs) {
-            gLastApply = now;
-            gApplied.store(state, std::memory_order_relaxed);
+    // Exactly one shot per toggle change: no watchdog, no periodic re-sync.
+    // If the engine puts its own chunk count back afterwards, it stays.
+    if (changed) {
+        gApplied.store(state, std::memory_order_relaxed);
 
-            if (cur != want) applyChunkDistance(obj, want);
+        if (cur != want) applyChunkDistance(obj, want);
 
-            // Whatever the engine was blending towards, drop it: both
-            // directions have to land on the toggle frame, not ease in.
-            *reinterpret_cast<unsigned char*>(obj + kInTransit) = 0;
-            *reinterpret_cast<float*>(obj + kTransTime) = 0.0f;
+        // Whatever the engine was blending towards, drop it: both directions
+        // have to land on the toggle frame, not ease in.
+        *reinterpret_cast<unsigned char*>(obj + kInTransit) = 0;
+        *reinterpret_cast<float*>(obj + kTransTime) = 0.0f;
 
-            if (!off) {
-                // leaving fog-hidden: put the engine's own fog values back so
-                // it returns on this frame instead of blending down from ours
-                float rd = *reinterpret_cast<float*>(obj + kRenderDist);
-                if (rd > 0.0f && rd < 4096.0f) {
-                    *reinterpret_cast<float*>(obj + kCurStart)   = rd * 0.75f;
-                    *reinterpret_cast<float*>(obj + kCurEnd)     = rd;
-                    *reinterpret_cast<float*>(obj + kLastStart)  = rd * 0.75f;
-                    *reinterpret_cast<float*>(obj + kLastEnd)    = rd;
-                    *reinterpret_cast<float*>(obj + kLastFogEnd) = rd;
-                }
+        if (!off) {
+            // leaving fog-hidden: put the engine's own fog values back so it
+            // returns on this frame instead of blending down from ours
+            float rd = *reinterpret_cast<float*>(obj + kRenderDist);
+            if (rd > 0.0f && rd < 4096.0f) {
+                *reinterpret_cast<float*>(obj + kCurStart)   = rd * 0.75f;
+                *reinterpret_cast<float*>(obj + kCurEnd)     = rd;
+                *reinterpret_cast<float*>(obj + kLastStart)  = rd * 0.75f;
+                *reinterpret_cast<float*>(obj + kLastEnd)    = rd;
+                *reinterpret_cast<float*>(obj + kLastFogEnd) = rd;
             }
         }
     }
