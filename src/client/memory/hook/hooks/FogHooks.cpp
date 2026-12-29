@@ -150,16 +150,17 @@ void __fastcall FogHooks::LevelRendererCamera_setupFog(void* self, SDK::ScreenCo
         *reinterpret_cast<float*>(obj + kTransTime) = 0.0f;
 
         if (!off) {
-            // leaving fog-hidden: put the engine's own fog values back so it
-            // returns on this frame instead of blending down from ours
-            float rd = *reinterpret_cast<float*>(obj + kRenderDist);
-            if (rd > 0.0f && rd < 4096.0f) {
-                *reinterpret_cast<float*>(obj + kCurStart)   = rd * 0.75f;
-                *reinterpret_cast<float*>(obj + kCurEnd)     = rd;
-                *reinterpret_cast<float*>(obj + kLastStart)  = rd * 0.75f;
-                *reinterpret_cast<float*>(obj + kLastEnd)    = rd;
-                *reinterpret_cast<float*>(obj + kLastFogEnd) = rd;
-            }
+            // Leaving fog-hidden. Use the distance we are switching to, not
+            // the camera's render distance: that field still holds the old
+            // 4-chunk value on this frame, and writing it would leave current
+            // and last-target apart, which is what made the fog ease back in.
+            // Current == last-target == the 1-chunk wall, so nothing blends.
+            float blocks = static_cast<float>(want);
+            *reinterpret_cast<float*>(obj + kCurStart)   = blocks * 0.75f;
+            *reinterpret_cast<float*>(obj + kCurEnd)     = blocks;
+            *reinterpret_cast<float*>(obj + kLastStart)  = blocks * 0.75f;
+            *reinterpret_cast<float*>(obj + kLastEnd)    = blocks;
+            *reinterpret_cast<float*>(obj + kLastFogEnd) = blocks;
         }
     }
 
